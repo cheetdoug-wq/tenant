@@ -107,6 +107,10 @@ img.coin{width:12px;height:12px;vertical-align:-1px;margin-right:4px}
 #choice input.pin{width:100%;text-align:center;letter-spacing:.4em;font-size:20px;padding:6px}
 #choice.shk{animation:shk .3s steps(4)}
 @keyframes shk{25%{margin-left:-6px}75%{margin-left:6px}}
+#choice input.say{width:100%;padding:6px;margin-bottom:10px}
+.chip img.mic{width:20px;height:24px;image-rendering:pixelated}
+#micBtn.rec{background:#f2b3a8;animation:mrec 1s steps(2) infinite}
+@keyframes mrec{50%{background:#e07a6a}}
 #choice .bs{display:flex;gap:8px;justify-content:center}
 /* creator */
 #creator{position:fixed;inset:0;z-index:60;background:#d9a774;display:flex;overflow:hidden}
@@ -140,6 +144,7 @@ img.coin{width:12px;height:12px;vertical-align:-1px;margin-right:4px}
   <button id="coinBtn" class="chip" title="Earn coins (G)"><img class="coin" id="coinIco" alt=""><span id="coinTxt">0</span></button>
   <div class="hr">
     <button id="wxBtn" class="chip" title="How they're doing (N)"><span id="wxTxt"></span></button>
+    <button id="micBtn" class="chip icon" title="Talk (V)" aria-label="Talk"><img class="mic" id="micIco" alt=""></button>
     <button id="menuBtn" class="chip icon" title="Settings" aria-label="Settings">⋯</button>
   </div>
 </div>
@@ -545,6 +550,7 @@ const ICONMAP={
  build:['................','........mmm.....','.......mmmmm....','......mmmm.mm...','.......mm...m...','......dd.....m..','.....dd.........','....dd..........','...dd...........','..dd............','.dd.............','................','................','................','................','................'],
  friends:['................','....zzz.........','...zzzzz..yyy...','...zzzzz.yyyyy..','...zzzzz.yyyyy..','....zzz..yyyyy..','..........yyy...','..bbbbbbb.......','.bbbbbbbbbrrrr..','.bbbbbbbbrrrrrr.','.bbbbbbbbrrrrrr.','.bbbbbbbbrrrrrr.','................','................','................','................'],
  journal:['................','...rrrrrrrrrr...','...rrppppppprr..','...rrpkkkkkprr..','...rrppppppprr..','...rrpkkkkpprr..','...rrppppppprr..','...rrpkkkkkprr..','...rrppppppprr..','...rrppppppprr..','...rrrrrrrrrrr..','...pppppppppppp.','....rrrrrrrrrrr.','................','................','................'],
+ mic:['...ee...','..eEEe..','..eEEe..','..eeee..','..eeee..','e.eeee.e','.e.ee.e.','..eeee..','....e...','..eeee..'],
  coin:['......','.yyyy.','yyYYyy','yyYYyy','yyyyyy','.yyyy.'],
 };
 function iconCanvas(id,scale){return sprite('icon:'+id,()=>bake(parseMap(ICONMAP[id]))).cv;}
@@ -1964,11 +1970,80 @@ const PANELS={
    b.appendChild(el('div','note',notes.length?notes.join(' '):'Body language says more than this panel. Watch how they stand and walk.'));}},
  settings:{title:()=>'Settings',body(b){
    const r1=el('div','row');r1.innerHTML='<div class="grow"><div class="t1">Tilt & shake</div><div class="t2">'+(isCoarse()?'Tilt your device to slide them around. Shake it to bounce them.':'Needs a phone or tablet. Drag controls work everywhere.')+'</div></div>';const b1=el('button','btn ghost',DEV.motion?'On':'Enable');b1.disabled=!isCoarse()||DEV.motion;b1.onclick=()=>{requestMotion();setTimeout(renderPanel,600);};r1.appendChild(b1);b.appendChild(r1);
-   const r3=el('div','row');r3.innerHTML='<div class="grow"><div class="t1">Controls</div><div class="t2">Hold to pick up, drag to move, flick to throw. Tap an item to suggest it. Right-click or long-press items for more. Keys: S C B F J, G games, N status, arrows switch rooms, Esc closes.</div></div>';b.appendChild(r3);
+   const r3=el('div','row');r3.innerHTML='<div class="grow"><div class="t1">Controls</div><div class="t2">Hold to pick up, drag to move, flick to throw. Tap an item to suggest it. Right-click or long-press items for more. Keys: S C B F J, V talk, G games, N status, arrows switch rooms, Esc closes.</div></div>';b.appendChild(r3);
    const r2=el('div','row');r2.innerHTML='<div class="grow"><div class="t1">Start over</div><div class="t2">Deletes '+esc(S.char.name)+' and everything saved on this device.</div></div>';const b2=el('button','btn ghost','Reset');b2.onclick=()=>choice('Delete '+esc(S.char.name)+' and start over? This can\'t be undone.',[['Cancel',null],['Delete',()=>{localStorage.removeItem(SAVEKEY);S=null;location.reload();}]]);r2.appendChild(b2);b.appendChild(r2);
    const rc=el('div','row');rc.innerHTML='<div class="grow"><div class="t1">Cheat codes</div><div class="t2">Locked. Needs the PIN.</div></div>';const bc=el('button','btn ghost',cheatOK?'Open':'Enter PIN');bc.onclick=()=>cheatOK?openPanel('cheats'):askPin();rc.appendChild(bc);b.appendChild(rc);
    if(WXQ.has('debug')){const r=el('div','row');const g=el('div','grow','<div class="t1">Debug events</div>');r.appendChild(g);[['Outage',startOutage],['Delivery',()=>dropPresent(T.area,{type:'cloth',id:'beanie'},'Dev')],['Stray',startStray],['Visit',()=>startVisit(pick(Object.keys(S.friends).filter(f=>S.friends[f].met)))],['Party',()=>startParty(true)],['Outing',()=>goOut('outing','dev')],['Return',()=>{if(S.away)S.away.until=0;}],['Bad day',()=>{S.flags.badDay=todayStr();S.flags.cheer=0;}],['+500',()=>addCoins(500)]].forEach(([n,f])=>{const x=el('button','btn ghost',n);x.style.margin='2px';x.onclick=()=>{f();closePanel();};g.appendChild(x);});b.appendChild(r);}}},
 };
+
+/* ---------- talk: mic (speech to text) or typed, the tenant answers ---------- */
+const SRec=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,recOn=false;
+function devWord(){return isCoarse()?(Math.min(innerWidth,innerHeight)<600?'phone':'tablet'):'computer';}
+function startTalk(){if(!S||!T)return;if(recOn){try{rec.stop();}catch(_){}return;}
+ if(!SRec||WXQ.has('type')){typeTalk();return;}
+ rec=new SRec();rec.lang=navigator.language||'en-US';rec.interimResults=false;rec.maxAlternatives=1;
+ rec.onresult=e=>{const s=e.results[0][0].transcript;talk(s);};
+ rec.onerror=e=>{if(e.error==='no-speech')toast('Didn\'t catch that.');else if(e.error!=='aborted'){toast(e.error==='not-allowed'||e.error==='service-not-allowed'?'Mic is blocked. You can type instead.':'Voice isn\'t working here. You can type instead.');typeTalk();}};
+ rec.onend=()=>{recOn=false;$('#micBtn').classList.remove('rec');};
+ try{rec.start();recOn=true;$('#micBtn').classList.add('rec');if(!S.flags.micMet&&!S.away){S.flags.micMet=1;sayRaw(T,'wait. you can talk to me now?');}}catch(_){typeTalk();}}
+function typeTalk(){const c=$('#choice');c.innerHTML='<p>Say something to '+esc(S.char.name)+'</p>';const inp=el('input','say');inp.maxLength=80;inp.autocomplete='off';inp.placeholder='go to the kitchen';
+ const go=()=>{const v=inp.value.trim();c.classList.add('hidden');if(v)talk(v);};inp.onkeydown=e=>{if(e.key==='Enter')go();if(e.key==='Escape')c.classList.add('hidden');};
+ const bs=el('div','bs');const b1=el('button','btn ghost','Cancel');b1.onclick=()=>c.classList.add('hidden');const b2=el('button','btn','Say');b2.onclick=go;bs.append(b1,b2);c.append(inp,bs);c.classList.remove('hidden');setTimeout(()=>inp.focus(),30);}
+const TALKAREA=[[/\b(kitchen)\b/,'kitchen'],[/\b(bed ?room)\b/,'bedroom'],[/\b(yard|outside|garden|back ?yard)\b/,'yard'],[/\b(roof|rooftop)\b/,'rooftop'],[/\b(living room|main room|your room|my room|the room|inside|home)\b/,'main']];
+const TALKDO=[[/\b(sleep|nap|bed ?time|go to bed|lie down)\b/,['sleep'],'bed'],[/\b(eat|hungry|food|snack|lunch|dinner|breakfast)\b/,['food','eat','cook'],'food'],[/\b(cook)\b/,['cook'],'stove'],
+ [/\b(guitar)\b/,['guitar'],'guitar'],[/\b(video ?games?|play (a )?games?|gaming|console)\b/,['game'],'console'],[/\b(tv|television|watch)\b/,['watch'],'tv'],[/\b(read|book)\b/,['read'],'book'],
+ [/\b(computer|laptop|pc)\b/,['computer'],'computer'],[/\b(paint|draw|art)\b/,['paint'],'easel'],[/\b(sit|sit down|relax|chill)\b/,['sit','lounge'],'seat'],[/\b(music|listen|song)\b/,['listen'],'speaker'],
+ [/\b(work ?out|exercise|punch|gym|box)\b/,['punch'],'punching bag'],[/\b(basketball|hoop|shoot)\b/,['hoop','ball'],'hoop'],[/\b(ball)\b/,['ball','hoop'],'ball'],[/\b(stars|stargaze|telescope)\b/,['stargaze'],'telescope'],[/\b(plants?|water|garden)\b/,['tend'],'plant']];
+function findUse(kinds){let best=null,bs=-1;for(const it of S.items){if(!hasArea(it.area)||it._held||it._air)continue;const d=IT[it.id];const k=it.id==='food'?'food':d.use&&d.use.a;const i=kinds.indexOf(k);if(i<0)continue;const sc=(kinds.length-i)*10+(it.area===T.area?5:0);if(sc>bs){bs=sc;best=it;}}return best;}
+function talk(raw){if(!S||!T)return;const t=' '+raw.toLowerCase().replace(/[^a-z0-9' ]/g,' ').replace(/\s+/g,' ').trim()+' ';const has=r=>r.test(t);const p=T;
+ toast('You: "'+raw.slice(0,60)+'"');
+ if(S.away){toast(S.char.name+' is out right now.');return;}
+ if(p.mode==='held'||p.mode==='air'||p.mode==='fallen'){sayRaw(p,pick(['put me down first','can we talk on the ground','not now']));return;}
+ const R=(s)=>{p.queue.push({d:.5,f:()=>sayRaw(p,s)});};
+ if(p.act&&p.act.kind==='sleep'){if(has(/\b(wake|get up|morning)\b/)){endAct(p,true);R(pick(['mm. ok. i\'m up','what time is it','five more minutes... fine']));}else R(pick(['zzz','mm...','*snore*']));return;}
+ if(p.quietT>0&&Math.random()<.5){R('...');return;}
+ // stop / stay
+ if(has(/\b(stop|stay|wait|freeze|hold on)\b/)){if(p.act)endAct(p,true);p.goal=null;if(p.mode==='walk')p.mode='idle';R(pick(['ok, staying','fine','stopping']));return;}
+ // come here
+ if(has(/\b(come here|come back|over here|come to me|this way)\b/)){if(p.act)endAct(p,true);const a=hasArea(view)?view:p.area;setGoal(p,a,cam.x+cam.vw/2);R(pick(['coming','ok ok','on my way']));return;}
+ // go somewhere
+ for(const[re,a]of TALKAREA){if(has(re)&&(has(/\b(go|walk|head|move|run|get|visit|to|in)\b/)||t.trim().split(' ').length<=2)){const n=AREAS[a].n.toLowerCase();
+   if(!hasArea(a)){R(pick(['we don\'t have a '+n+' yet','what '+n+'? there\'s no '+n,'maybe if you buy one']));return;}
+   if(p.area===a&&!p.goal){R(pick(['i\'m already here','this is the '+n,'look around. i\'m here']));return;}
+   if(p.act)endAct(p,true);const b=bounds(a);setGoal(p,a,(b.l+b.r)/2+rand(-120,120));R(pick(['ok, going','on my way','fine, '+n+' it is','sure']));return;}}
+ // dance / wave / jump
+ if(has(/\b(dance)\b/)){if(p.act)endAct(p,true);startAct(p,{kind:'dance',dur:6});R(pick(['ok but don\'t watch','like this?','fine']));return;}
+ if(has(/\b(wave|say hi)\b/)){startAnim(p,'wave',1.6);R('hi');return;}
+ // do something with an item
+ for(const[re,kinds,word]of TALKDO){if(has(re)&&!has(/\b(do you like|you like)\b/)){if(kinds[0]==='sleep'&&S.needs.energy>85){R(pick(['i\'m not tired','it\'s too early for that','no. not sleepy']));return;}
+   const it=findUse(kinds);if(!it){R(pick(['we don\'t have a '+word,'with what? there\'s no '+word,'get me a '+word+' first']));return;}
+   if(p.act)endAct(p,true);R(pick(['ok','sure','alright','why not']));setTimeout(()=>suggest(it),500);return;}}
+ // questions
+ const nd=S.needs;const low=Object.keys(nd).sort((a,b)=>nd[a]-nd[b])[0];const lowW={energy:'tired',hunger:'hungry',fun:'bored',social:'lonely',comfort:'uncomfortable'}[low];
+ if(has(/\b(your name|who are you|what are you)\b/)){R(has(/name/)?'it\'s '+S.char.name.toLowerCase()+'. you picked it':'i live in your '+devWord()+'. hi');return;}
+ if(has(/\b(how are you|how you doing|how do you feel|are you ok|you okay|you good|whats up|what's up|sup)\b/)){const m=moodWord();R(nd[low]<35?'kind of '+lowW+', honestly':m==='happy'?pick(['really good actually','great. you?']):m==='good'?'pretty good':m==='okay'?'i\'m ok':'not great');return;}
+ if(has(/\b(hungry)\b/)){R(nd.hunger<40?'yes. very':'nah, i\'m good');return;}
+ if(has(/\b(tired|sleepy)\b/)){R(nd.energy<40?'so tired':'not really');return;}
+ if(has(/\b(bored)\b/)){R(nd.fun<40?'super bored':'not right now');return;}
+ if(has(/\b(time is it|the time)\b/)){const h=hourNow();const hh=Math.floor(h),mm=Math.floor(h%1*60);R('it\'s '+((hh+11)%12+1)+':'+String(mm).padStart(2,'0')+'. your clock says so');return;}
+ if(has(/\b(weather|raining|snowing|cold|hot outside)\b/)){R((WXN[WX.kind]||'').toLowerCase()+' and '+(TEMPN[WX.temp]||'').toLowerCase()+' out there');return;}
+ if(has(/\b(where are you|where do you live|where are we)\b/)){R('in your '+devWord()+'. where else');return;}
+ if(has(/\b(birthday|how old)\b/)){const b=S.char.bday;R(b?'my birthday is '+['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'][b.m]+' '+b.d:'i don\'t know');return;}
+ if(has(/\b(can you hear me|hear me)\b/)){R(pick(['yeah. loud and clear','yes. that\'s new','i can. weird right']));return;}
+ if(has(/\b(joke|funny)\b/)&&has(/\b(tell|say|know)\b/)){R(pick(['why did the phone wear glasses? it lost its contacts','i\'d tell you a udp joke but you might not get it','what do you call a tiny person in a phone? me']));return;}
+ const lk=t.match(/\b(?:do you |you )?(?:like|love|enjoy) ([a-z]+)/);if(has(/\b(do you like|you like|do you love|do you enjoy|favorite|favourite)\b/)){
+  const w=lk&&lk[1];const tag=w&&LIKES.find(l=>l.startsWith(w.slice(0,4))||w.startsWith(l.slice(0,4)));
+  if(has(/favou?rite/)){const l=S.char.likes[0];found('likes',l);R('probably '+l);return;}
+  if(!tag){R(pick(['hm. never thought about it','it\'s fine i guess','maybe?']));return;}
+  if(S.char.likes.includes(tag)){found('likes',tag);R(pick(['yes! '+tag+' is the best','love it']));}else if(S.char.dislikes.includes(tag)){found('dislikes',tag);R(pick(['ugh. no','not really. sorry']));}else R(pick(['it\'s ok','sure, sometimes']));return;}
+ if(has(/\b(love you|like you|good job|well done|nice job|(you're|youre|you are|ur|so) (so |really )?(cool|awesome|great|cute|funny|nice|the best|amazing|smart))\b/)){addTrust(2);p.boost=(p.boost||0)+3;puff(p.area,p.x,p.y-70*VS,'heart',2);R(pick(['oh. thanks','stop it. no, keep going','you\'re not so bad either']));return;}
+ if(has(/\b(stupid|dumb|ugly|hate you|loser|idiot|shut up|annoying)\b/)){addTrust(-2);p.annoyedT=Math.max(p.annoyedT||0,20);R(pick(['wow. ok','rude','i heard that']));return;}
+ if(has(/\b(hi|hello|hey|yo|howdy)\b/)){startAnim(p,'wave',1.4);R(pick(['hey','hi!','oh, hi','hello, '+devWord()+' person']));return;}
+ if(has(/\b(bye|goodbye|see you|good ?night)\b/)){startAnim(p,'wave',1.4);R(has(/night/)?'night':pick(['bye','see you','later']));return;}
+ if(has(/\b(thanks|thank you)\b/)){R(pick(['np','sure','anytime']));return;}
+ if(has(/^ (yes|yeah|yep|no|nope|ok|okay) $/)){R(pick(['ok','cool','got it']));return;}
+ R(pick(['huh?','what?','say that again?','i didn\'t get that','"'+raw.toLowerCase().slice(0,24)+'"?']));}
+
 /* ---------- cheat codes (PIN locked; only a hash of the PIN is stored) ---------- */
 let cheatOK=false;
 function pinHash(p){let x=0x811c9dc5;for(const ch of 'tnt~'+p+'~px'){x^=ch.charCodeAt(0);x=Math.imul(x,0x01000193)>>>0;}return x;}
@@ -2077,11 +2152,11 @@ function longPressCheck(){if(ptr.down&&ptr.mode==='pressI'&&performance.now()-pt
 window.addEventListener('keydown',e=>{if(!S||!T)return;const tg=e.target;if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'))return;if(mg){mgKey(e,true);return;}if(e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase();const map={s:'shop',c:'closet',b:'build',f:'friends',j:'journal'};
  if(map[k]){e.preventDefault();togglePanel(map[k]);return;}
- if(k==='g'){openPanel('earn');return;}if(k==='n'){openPanel('status');return;}
+ if(k==='g'){openPanel('earn');return;}if(k==='v'){e.preventDefault();startTalk();return;}if(k==='n'){openPanel('status');return;}
  if(k==='escape'){if(!$('#choice').classList.contains('hidden')){$('#choice').classList.add('hidden');return;}if(!$('#ctx').classList.contains('hidden'))return closeCtx();if(ui.panel)return closePanel();if(ui.build)return setBuild(false);return;}
  const dirs={arrowleft:'left',arrowright:'right',arrowup:'up',arrowdown:'down'};if(dirs[k]){const l=LINKS[view].find(l=>l.dir===dirs[k]&&hasArea(l.to));if(l){e.preventDefault();switchView(l.to);}}});
 window.addEventListener('keyup',e=>{if(mg)mgKey(e,false);});
-$('#shClose').onclick=closePanel;$('#coinBtn').onclick=()=>togglePanel('earn');$('#wxBtn').onclick=()=>togglePanel('status');$('#menuBtn').onclick=()=>togglePanel('settings');
+$('#shClose').onclick=closePanel;$('#coinBtn').onclick=()=>togglePanel('earn');$('#wxBtn').onclick=()=>togglePanel('status');$('#menuBtn').onclick=()=>togglePanel('settings');$('#micBtn').onclick=startTalk;
 document.addEventListener('pointerdown',e=>{if(!$('#ctx').contains(e.target)&&e.target!==cv)closeCtx();},true);
 
 /* ================= motion setup ================= */
@@ -2232,7 +2307,7 @@ document.addEventListener('visibilitychange',()=>{if(!S||!T)return;if(document.h
 window.addEventListener('pagehide',save);window.addEventListener('beforeunload',save);
 window.addEventListener('resize',()=>{resize();if(mg)sizeMg();});
 if(navigator.getBattery)navigator.getBattery().then(b=>{const u=()=>{DEV.battery=b.level;DEV.charging=b.charging;};u();b.addEventListener('levelchange',u);b.addEventListener('chargingchange',u);}).catch(()=>{});
-buildBar();resize();$('#coinIco').src=iconURL('coin');
+buildBar();resize();$('#coinIco').src=iconURL('coin');$('#micIco').src=iconURL('mic');
 S=loadSave();if(S&&S.char&&S.char.look){S.flags=Object.assign({lastJob:0,lastOuting:0,lastVisit:0,lastEvent:0,cheer:0,strayDone:0},S.flags);startGame(false);}else{S=null;showCreator();}
 requestAnimationFrame(loop);
 </script>
