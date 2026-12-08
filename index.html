@@ -736,7 +736,7 @@ function drawFace(s,C,L,F){const w=s.w;const put=(x,y,c)=>{const X=C.hx0+x+1+(F.
   else if(F.brow==='angry'){put(inner===x+2?x+1:x,3,bc);put(inner===x+2?x:x+1,2,bc);}
   else if(!F.noBrow){put(x,by,bc);put(x+1,by,bc);}
  }
- const M=girl?15:skin[3],R=14,Wt=6;const mo=F.mouth;
+ const mo=F.mouth;const M=girl&&(mo==='smile'||mo==='grin')?15:skin[3],R=14,Wt=6;
  if(F.blush){put(1,7,BLUSH[L.skin]||16);put(8,7,BLUSH[L.skin]||16);}
  switch(mo){
   case'smile':put(4,8,M);put(5,8,M);put(3,7,M);put(6,7,M);break;
