@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Customize Purple Buddy</title>
+  <link rel="icon" href="icons/icon32.png" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; background: #f4effd; color: #2a1f3d; }
+    header { background: linear-gradient(135deg, #8a5cf0, #b48cff); color: #fff; padding: 18px 28px; }
+    header h1 { margin: 0; font-size: 24px; }
+    header p { margin: 4px 0 0; opacity: .9; }
+    .wrap { display: grid; grid-template-columns: minmax(300px, 1fr) 380px; gap: 22px; padding: 22px 28px; max-width: 1000px; margin: 0 auto; }
+    @media (max-width: 760px) { .wrap { grid-template-columns: 1fr; } }
+    section { background: #fff; border-radius: 16px; padding: 16px 20px; box-shadow: 0 2px 10px rgba(80,40,160,.08); margin-bottom: 16px; }
+    h2 { font-size: 16px; margin: 0 0 12px; color: #6a3fd6; }
+    label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; font-size: 14.5px; }
+    label small { display: block; color: #7a6e90; font-size: 12px; }
+    input[type=text], input[type=password], select { border: 2px solid #ddd0fb; border-radius: 10px; padding: 7px 10px; font-size: 14px; width: 210px; font-family: inherit; }
+    input[type=color] { width: 54px; height: 34px; border: 2px solid #ddd0fb; border-radius: 10px; padding: 2px; background: #fff; }
+    input[type=range] { width: 210px; accent-color: #8a5cf0; }
+    input[type=checkbox] { width: 20px; height: 20px; accent-color: #8a5cf0; }
+    .swatches { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; }
+    .swatches button { width: 28px; height: 28px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #ddd0fb; cursor: pointer; }
+    .preview { position: sticky; top: 16px; height: 360px; border-radius: 16px; overflow: hidden; position: relative;
+      background: radial-gradient(600px 300px at 50% 120%, #c9a8ff, #8a5cf0 60%, #4a2a9a); box-shadow: 0 2px 10px rgba(80,40,160,.15); }
+    .preview .lbl { position: absolute; top: 10px; left: 14px; color: #fff; font-weight: 700; opacity: .85; }
+    .note { font-size: 12.5px; color: #7a6e90; line-height: 1.45; }
+    .note a { color: #6a3fd6; }
+    .saved { position: fixed; bottom: 18px; right: 18px; background: #6a3fd6; color: #fff; padding: 8px 14px; border-radius: 12px; opacity: 0; transition: opacity .25s; }
+    .saved.show { opacity: 1; }
+    .desktop-only { display: none; }
+    body.desktop .desktop-only { display: flex; }
+    body.desktop .chrome-only { display: none; }
+  </style>
+</head>
+<body>
+  <header><h1>🎨 Customize your buddy</h1><p>Changes save by themselves and show up right away.</p></header>
+  <div class="wrap">
+    <div>
+      <section>
+        <h2>Look</h2>
+        <label>Name <input type="text" id="name" maxlength="20" /></label>
+        <label>Body color <input type="color" id="bodyColor" /></label>
+        <div class="swatches" id="bodySwatches"></div>
+        <label>Rainbow mode 🌈 <input type="checkbox" id="rainbow" /></label>
+        <label>Cheeks &amp; antenna color <input type="color" id="accentColor" /></label>
+        <label>Eye color <input type="color" id="eyeColor" /></label>
+        <label>Hat
+          <select id="hat">
+            <option value="none">No hat</option><option value="crown">👑 Crown</option><option value="bow">🎀 Bow</option>
+            <option value="cap">🧢 Cap</option><option value="flower">🌼 Flower</option><option value="headphones">🎧 Headphones</option>
+          </select>
+        </label>
+        <label>Size <input type="range" id="size" min="2" max="7" step="1" /></label>
+      </section>
+      <section>
+        <h2>Behavior</h2>
+        <label>Walk around <input type="checkbox" id="walk" /></label>
+        <label>Walking speed <input type="range" id="speed" min="10" max="120" step="5" /></label>
+        <label><span>Nap when ignored<small>seconds before falling asleep (0 = never)</small></span>
+          <select id="sleepAfter"><option value="0">Never</option><option value="30">30 seconds</option><option value="90">1.5 minutes</option><option value="300">5 minutes</option><option value="900">15 minutes</option></select>
+        </label>
+        <label>Say replies out loud 🔊 <input type="checkbox" id="speak" /></label>
+        <label class="chrome-only">Show me on every website <input type="checkbox" id="showOnPages" /></label>
+        <label class="desktop-only"><span>Talk hotkey<small>e.g. Alt+Shift+P or Ctrl+Shift+Space</small></span><input type="text" id="hotkey" /></label>
+        <p class="note chrome-only">Keyboard shortcut: <b>Alt+Shift+P</b>. Change it at <a href="#" id="shortcuts">chrome://extensions/shortcuts</a>.</p>
+      </section>
+      <section>
+        <h2>🧠 AI brain (optional)</h2>
+        <p class="note">Without this I can still do screenshots, read pages out loud, open sites, timers, notes and tricks.
+          With a Claude API key I can chat about anything and look at your screen to help.
+          Get a key at <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a>
+          (it's a paid account, separate from a Claude.ai subscription; ask a parent if you need help). Your key stays on this computer and is only sent to Anthropic.</p>
+        <label>Claude API key <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off" /></label>
+        <label>Model
+          <select id="model">
+            <option value="claude-opus-5-5">Claude Opus 5.5 (smartest)</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (cheaper)</option>
+            <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest, fastest)</option>
+          </select>
+        </label>
+      </section>
+    </div>
+    <div><div class="preview" id="preview"><div class="lbl">Preview — click or double-click me!</div></div></div>
+  </div>
+  <div class="saved" id="saved">Saved ✓</div>
+  <script src="buddy.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Purple Buddy</title>
+  <link rel="icon" href="icons/icon32.png" />
+  <link rel="stylesheet" href="home.css" />
+</head>
+<body>
+  <main>
+    <div class="clock" id="clock">--:--</div>
+    <div class="hello" id="hello">Hello!</div>
+    <form class="search" id="search">
+      <input id="q" placeholder="Search the web, or type a website…" autocomplete="off" />
+      <button type="submit" aria-label="Search">🔍</button>
+    </form>
+    <div class="buttons">
+      <button id="talk">💬 Talk to buddy</button>
+      <button id="popout">🎈 Float on top of everything</button>
+      <button id="settings">🎨 Customize</button>
+    </div>
+    <div class="card" id="welcome" hidden>
+      <h2>Hi, I'm your new buddy! 💜</h2>
+      <ul>
+        <li><b>Double-click me</b> (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) to tell me what to do.</li>
+        <li>Try: <i>take a screenshot</i>, <i>read this</i>, <i>open youtube</i>, <i>timer 5 min</i>, <i>dance</i>, <i>turn pink</i>.</li>
+        <li><b>🎈 Float on top</b> puts me in a little window that stays above all your apps.</li>
+        <li>Add a <b>Claude API key</b> in <a href="options.html">Customize</a> so I can chat and see your screen.</li>
+      </ul>
+      <button id="gotit">Got it!</button>
+    </div>
+  </main>
+  <div class="floor"></div>
+  <script src="buddy.js"></script>
+  <script src="page-adapter.js"></script>
+  <script src="home.js"></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: #fff;
+  background: radial-gradient(1200px 700px at 50% 110%, #c9a8ff 0%, #8a5cf0 40%, #4a2a9a 75%, #241552 100%);
+}
+body::before { /* stars */
+  content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .6;
+  background-image: radial-gradient(2px 2px at 10% 20%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 30% 10%, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 70% 15%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 85% 35%, #fff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 55% 30%, #fff 50%, transparent 51%), radial-gradient(2px 2px at 20% 45%, #fff 50%, transparent 51%);
+}
+main { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; padding-top: 12vh; gap: 14px; }
+.clock { font-size: clamp(56px, 10vw, 110px); font-weight: 800; letter-spacing: -2px; text-shadow: 0 6px 30px rgba(30,0,80,.45); }
+.hello { font-size: 22px; opacity: .9; margin-top: -10px; }
+.search { display: flex; width: min(560px, 90vw); background: #fff; border-radius: 28px; padding: 5px 6px 5px 20px; box-shadow: 0 10px 30px rgba(30,0,80,.35); }
+.search input { flex: 1; border: 0; outline: 0; font-size: 17px; color: #2a1f3d; background: transparent; font-family: inherit; }
+.search button { border: 0; background: #8a5cf0; color: #fff; border-radius: 22px; width: 46px; height: 40px; font-size: 17px; cursor: pointer; }
+.buttons { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+.buttons button, .card button {
+  border: 2px solid rgba(255,255,255,.7); background: rgba(255,255,255,.14); color: #fff; padding: 9px 16px; border-radius: 22px;
+  font-size: 14.5px; font-weight: 600; cursor: pointer; font-family: inherit; backdrop-filter: blur(6px);
+}
+.buttons button:hover, .card button:hover { background: rgba(255,255,255,.28); }
+.card { background: rgba(255,255,255,.95); color: #2a1f3d; border-radius: 18px; padding: 18px 24px; width: min(560px, 92vw); box-shadow: 0 10px 30px rgba(30,0,80,.35); }
+.card h2 { margin: 0 0 8px; color: #6a3fd6; }
+.card ul { margin: 0 0 12px; padding-left: 20px; line-height: 1.6; }
+.card a { color: #6a3fd6; }
+.card button { background: #8a5cf0; border-color: #8a5cf0; }
+kbd { background: #eee6ff; border: 1px solid #c9b5ff; border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 12px; }
+.floor { position: fixed; left: 0; right: 0; bottom: 0; height: 10px; background: linear-gradient(#0000, rgba(30,0,80,.25)); }
