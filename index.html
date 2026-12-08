@@ -1537,9 +1537,9 @@ function updateVisitors(dt){
     v.mode='act';v.act=v.act&&v.act.kind==='dance'?v.act:{kind:'dance',t:0,dur:999,d:{}};}
    if(v.mode==='act')v.act.t+=dt;computePose(v,dt);continue;}
   // chat
-  if(!here){if(S.away||T.mode==='away'){v.vmode='leave';continue;}if(v.mode!=='walk'||v.goal.area!==T.area)setGoal(v,T.area,T.x+(T.x>500?-70:70));}
+  if(!here){if(S.away||T.mode==='away'){v.vmode='leave';continue;}if(v.mode!=='walk'||v.goal.area!==T.area)setGoal(v,T.area,T.x+(T.x>500?-70:70)*(visitors.filter(x=>x.vmode==='chat').indexOf(v)%2?-1:1));}
   if(v.mode==='walk'){stepWalk(v,dt);computePose(v,dt);continue;}
-  const dx=T.x-v.x;if(here&&Math.abs(dx)>110&&T.mode!=='held'&&T.mode!=='air'){setGoal(v,v.area,T.x+(dx>0?-70:70));computePose(v,dt);continue;}
+  const dx=T.x-v.x;const vi=visitors.filter(x=>x.vmode==='chat').indexOf(v);if(here&&(Math.abs(dx)>110||vi>0&&visitors.some(o=>o!==v&&!o.dead&&o.area===v.area&&Math.abs(o.x-v.x)<30&&visitors.indexOf(o)<visitors.indexOf(v)))&&T.mode!=='held'&&T.mode!=='air'){const side=vi%2?1:-1;setGoal(v,v.area,clamp(T.x+(dx>0?-70:70)*(vi%2?-1:1),WL+30,WR-30));computePose(v,dt);continue;}
   v.mode='act';v.act=v.act&&v.act.kind==='social'?v.act:{kind:'social',t:0,dur:999,d:{},with:T};v.act.t+=dt;v.act.laugh=(v.act.laugh||0)-dt;v.act.argue=(v.act.argue||0)-dt;
   if(here&&(T.mode==='idle'||(T.mode==='act'&&T.act.kind!=='social'&&T.act.kind!=='sleep'&&T.act.kind!=='change'))&&T.mode!=='held'){if(T.act)endAct(T,true);startAct(T,{kind:'social',dur:999,with:v});}
   if(T.act&&T.act.kind==='social'){T.act.with=v;S.needs.social=clamp(S.needs.social+dt*.9,0,100);S.needs.fun=clamp(S.needs.fun+dt*.25,0,100);T.act.laugh=(T.act.laugh||0)-dt;T.act.argue=(T.act.argue||0)-dt;}
@@ -2037,6 +2037,77 @@ function favLine(t){let h=0;for(const c of S.char.name)h=(h*31+c.charCodeAt(0))>
  if(/\b(friend)\b/.test(t)){const m=Object.keys(S.friends).filter(f=>S.friends[f].met).sort((a,b)=>S.friends[b].f-S.friends[a].f);return m.length?FR[m[0]].n.toLowerCase()+'. don\'t tell the others':'you, i guess';}
  if(/\b(thing|hobby|activity)\b/.test(t)){found('likes',S.char.likes[0]);return S.char.likes[0]+', for sure';}
  return null;}
+
+/* ---------- friends talking to each other ---------- */
+let duoT=8,duoQ=[];
+function duoLines(A,B){const a=FR[A.friend],b=FR[B.friend];const an=a.n.toLowerCase(),bn=b.n.toLowerCase(),tn=S.char.name.toLowerCase();const pn=S.playerName?S.playerName.toLowerCase():null;
+ const shared=a.likes.filter(l=>b.likes.includes(l));const L=[];
+ const opts=[
+  ()=>[[A,'hey '+bn+'!'],[B,'oh hi '+an],[A,pick(['love the outfit','long time no see','you made it'])],[B,pick(['thanks!','i know right','obviously'])]],
+  ()=>shared.length?[[A,bn+', '+LIKETALK[shared[0]]],[B,pick(['wait, same!','ok we need to talk about this','no way. me too'])],[A,'see, this is why we\'re friends']]:
+    [[A,bn+', do you even like '+a.likes[0]+'?'],[B,'not really. '+b.likes[0]+' is better'],[A,'wrong'],[B,'rude']],
+  ()=>{const j=pick(JOKES);return [[A,bn+', remember '+j+'?'],[B,pick(['we promised never to speak of it','i still think about it','that was your fault'])],[T,'what happened??'],[A,'nothing.']];},
+  ()=>[[A,'is '+tn+' always like this?'],[B,'always'],[T,'i\'m right here']],
+  ()=>[[A,'do you think the '+devWord()+' person can hear us?'],[B,pn?'probably. hi '+pn+'!':'probably. hi!'],[T,pn?'that\'s '+pn+'. be nice':'they can. be nice']],
+  ()=>[[A,'we should all go to '+a.spot+' sometime'],[B,'only if '+tn+' comes'],[T,'obviously']],
+  ()=>[[A,bn+', who\'s your favorite here?'],[B,tn+'. duh'],[A,'fair'],[T,'aw']],
+  ()=>[[A,pick(['did you see the weather?','it\'s so '+(WXN[WX.kind]||'').toLowerCase()+' today'])],[B,pick(['i know, right?','i didn\'t even notice','perfect day to stay in'])]],
+ ];
+ const used=A._duo||(A._duo=new Set());let free=opts.map((_,i)=>i).filter(i=>!used.has(i)&&!(B._duo&&B._duo.has(i)&&i===0));if(!free.length){used.clear();used.add(0);free=opts.map((_,i)=>i).filter(i=>i);}
+ const i=pick(free);used.add(i);(B._duo||(B._duo=new Set())).add(0);return opts[i]();}
+function updateDuos(dt){if(S.away){duoQ=[];return;}
+ if(duoQ.length){const q=duoQ[0];q.d-=dt;if(q.d<=0){duoQ.shift();if(q.p&&(q.p===T||!q.p.dead)&&q.p.mode!=='transit'){sayRaw(q.p,q.s);if(q.p.act&&Math.random()<.3)q.p.act.laugh=2;}}return;}
+ const here=visitors.filter(v=>!v.dead&&v.area===T.area&&(v.vmode==='chat'||v.vmode==='party')&&v.mode!=='walk'&&v.mode!=='transit');
+ if(here.length<2){duoT=Math.max(duoT,6);return;}
+ duoT-=dt;if(duoT>0)return;duoT=rand(10,18);
+ const A=pick(here),B=pick(here.filter(v=>v!==A));const lines=duoLines(A,B);
+ for(const v of here)v.lineT=Math.max(v.lineT||0,lines.length*2.6+2);
+ lines.forEach(([p,s],i)=>duoQ.push({p,s,d:i?2.4:.3}));
+ if(S.friends[A.friend])S.friends[A.friend].f=clamp(S.friends[A.friend].f+.5,0,100);}
+
+/* ---------- what he remembers about you ---------- */
+function pmem(){if(!S.pmem)S.pmem={facts:{},likes:[],dislikes:[]};return S.pmem;}
+function learn(k,v,line){const m=pmem();m.facts[k]=v;remember('you',line);save();}
+const NOTNAME=new Set('a an the so not really very just here back fine good ok okay home sorry hungry bored cold hot done ready busy sick scared happy sad mad angry excited lonely confused lost joking kidding out tired sleepy late early alright cool great well better worse sure going gonna leaving playing eating trying talking walking looking literally also still always never your you his her their this that from in on at with me mine time over true fun funny nice cute weird crazy dark night day morning bad right wrong easy hard my what who worried annoyed stressed married single free alive dead dying new old young big small tall short smart dumb stupid ugly pretty hungry thirsty full stuck sorry glad lucky honest serious only about like being'.split(' '));
+function nameFrom(raw,t){let m=raw.match(/\b(?:my name is|my name's|call me|name's)\s+([A-Za-z][A-Za-z'-]{1,15})/i);
+ if(!m){m=raw.match(/\b(?:i am|i'm|im|it's|its|this is)\s+([A-Za-z][A-Za-z'-]{1,15})\b/i);if(m){const w=m[1].toLowerCase();if(NOTNAME.has(w)||/(ing|ous|ful)$/.test(w)&&w.length>4||/^\d/.test(w))m=null;else if(!/^(hi|hey|hello|yo)?\s*(i am|i'm|im|it's|its|this is)\b/i.test(raw.trim())&&raw.trim().split(/\s+/).length>4)m=null;}}
+ return m?m[1][0].toUpperCase()+m[1].slice(1).toLowerCase():null;}
+function memTalk(raw,t,has,R){const m=pmem();const nm=S.playerName;
+ // name
+ const n=nameFrom(raw,t);
+ if(n&&!(/\b(my name is not|not my name)\b/.test(t))){const old=S.playerName;S.playerName=n;learn('name',n,'you told me your name is '+n+'.');
+  R(old&&old!==n?'wait, '+n.toLowerCase()+'? i thought you were '+old.toLowerCase()+'. ok, '+n.toLowerCase()+' it is':old===n?'i know, '+n.toLowerCase()+'. i remember':pick(['nice to meet you, '+n.toLowerCase(),'hi '+n.toLowerCase()+'. i\'ll remember that','ok '+n.toLowerCase()+'. got it']));return true;}
+ if(has(/\b(what is my name|what's my name|do you know my name|who am i|do you remember me|remember my name|say my name)\b/)){R(nm?pick(['you\'re '+nm.toLowerCase()+'. obviously','of course. '+nm.toLowerCase(),nm.toLowerCase()+'. i don\'t forget']):'you never told me. what is it?');return true;}
+ // favorites: "my favorite color is blue"
+ let f=raw.match(/\bmy fav(?:ou?rite)? ([a-z ]{2,20}?) (?:is|are|=) ([a-z0-9' -]{1,30})/i);
+ if(f){const k=f[1].trim().toLowerCase(),v=f[2].trim().toLowerCase();learn('favorite '+k,v,'your favorite '+k+' is '+v+'.');R(pick([v+'? nice. noted','good choice. i\'ll remember that','ok, '+v+'. got it']));return true;}
+ f=t.match(/\b(?:what is|what's|whats) my fav(?:ou?rite)? ([a-z ]{2,20}?) $/)||t.match(/\b(?:what is|what's) my fav(?:ou?rite)? ([a-z]+)/);
+ if(f){const k=f[1].trim();const v=m.facts['favorite '+k];R(v?'your favorite '+k+' is '+v+'. see, i listen':'you never told me your favorite '+k);return true;}
+ // likes
+ f=t.match(/^ (?:i really |i )(like|love|hate|don't like|can't stand) ([a-z0-9' ]{2,30}) $/);
+ if(f&&!/^(you|it|that|this|him|her|them)\b/.test(f[2])){const pos=f[1]==='like'||f[1]==='love';const v=f[2].trim();const L=pos?m.likes:m.dislikes;if(!L.includes(v)){L.unshift(v);if(L.length>12)L.length=12;}const o=pos?m.dislikes:m.likes;const i=o.indexOf(v);if(i>=0)o.splice(i,1);remember('you','you '+(pos?'like':'don\'t like')+' '+v+'.');save();
+  const tl=topicLine(t);R(tl?tl+'. noted':pos?pick(['you like '+v+'? noted','ok, '+v+'. i\'ll remember','nice. '+v+' it is']):pick(['no '+v+'. got it','ok, i\'ll remember you hate '+v]));return true;}
+ if(has(/\b(what do i like|what are my hobbies|what things do i like)\b/)){R(m.likes.length?'you like '+m.likes.slice(0,3).join(', '):'you haven\'t told me yet');return true;}
+ if(has(/\b(what do i hate|what don't i like)\b/)){R(m.dislikes.length?'you don\'t like '+m.dislikes.slice(0,3).join(', '):'no idea yet');return true;}
+ // age, birthday, pet, home, school
+ f=t.match(/\bi'm (\d{1,2})(?: years old| yrs old)? $/)||t.match(/\bi am (\d{1,2}) years old/)||t.match(/\bmy age is (\d{1,2})/);
+ if(f){learn('age',f[1],'you\'re '+f[1]+'.');R(pick([f[1]+'? cool','ok, '+f[1]+'. noted']));return true;}
+ if(has(/\b(how old am i|what's my age|what is my age)\b/)){R(m.facts.age?'you\'re '+m.facts.age:'you never said');return true;}
+ f=raw.match(/\bmy birthday is (?:on )?([a-z0-9 ,]{3,20})/i);
+ if(f){const v=f[1].trim().toLowerCase();learn('birthday',v,'your birthday is '+v+'.');R('your birthday is '+v+'? i\'ll remember');return true;}
+ if(has(/\b(when is my birthday|when's my birthday)\b/)){R(m.facts.birthday?'your birthday is '+m.facts.birthday:'you never told me');return true;}
+ f=raw.match(/\b(?:i have a|my) (dog|cat|puppy|kitten|hamster|fish|bird|rabbit|bunny|turtle|pet)(?:'s name is| named| called| is named) ([A-Za-z]{2,15})/i);
+ if(f){const k=f[1].toLowerCase(),v=f[2][0].toUpperCase()+f[2].slice(1).toLowerCase();learn('pet',k+' named '+v,'you have a '+k+' named '+v+'.');R(pick(['a '+k+' named '+v.toLowerCase()+'? love that','hi '+v.toLowerCase()+'!']));return true;}
+ if(has(/\b(what's my|what is my|whats my|what are my) (dog|cat|pet|puppy|kitten|hamster|fish|bird|bunny|rabbit|turtle)'?s? name\b/)||has(/\bdo you remember my (dog|cat|pet)\b/)){R(m.facts.pet?(()=>{const[k,n]=m.facts.pet.split(' named ');return 'your '+k+'\'s name is '+(n||'').toLowerCase()+'. i remember';})():'you never told me about a pet');return true;}
+ f=raw.match(/\bi live in ([A-Za-z ]{2,24})/i);if(f){const v=f[1].trim();learn('home',v,'you live in '+v+'.');R(v+'? i live in your '+devWord()+'. we\'re basically neighbors');return true;}
+ if(has(/\b(where do i live)\b/)){R(m.facts.home?'you live in '+m.facts.home:'no idea. you never said');return true;}
+ f=raw.match(/\bremember (?:that )?(.{3,60})$/i);
+ if(f&&!has(/\b(do you remember|remember me|remember my)\b/)){const v=f[1].trim().replace(/[.!]$/,'');const notes=m.notes||(m.notes=[]);notes.unshift(v);if(notes.length>10)notes.length=10;remember('you','you asked me to remember: '+v+'.');save();R(pick(['ok, i\'ll remember','got it. locked in','noted']));return true;}
+ if(has(/\b(what do you know about me|what do you remember|tell me about me|what have i told you)\b/)){const k=[];if(nm)k.push('your name is '+nm.toLowerCase());if(m.facts.age)k.push('you\'re '+m.facts.age);for(const x in m.facts)if(x.startsWith('favorite '))k.push('your '+x+' is '+m.facts[x]);if(m.likes.length)k.push('you like '+m.likes[0]);if(m.facts.pet)k.push('you have a '+m.facts.pet);if(m.notes&&m.notes.length)k.push('and '+m.notes[0]);
+  R(k.length?k.slice(0,4).join(', '):'not much yet. tell me stuff');return true;}
+ return false;}
+function aiFacts(){const m=pmem();const k=[];if(S.playerName)k.push('name: '+S.playerName);for(const x in m.facts)if(x!=='name')k.push(x+': '+m.facts[x]);if(m.likes.length)k.push('likes: '+m.likes.slice(0,6).join(', '));if(m.dislikes.length)k.push('dislikes: '+m.dislikes.slice(0,6).join(', '));if(m.notes)for(const n of m.notes.slice(0,6))k.push('note: '+n);return k.join('; ');}
+
 function talk(raw){if(!S||!T)return;toast('You: "'+raw.slice(0,60)+'"');if(S.away){toast(S.char.name+' is out right now.');return;}
  if(aiKey()&&!(T.act&&T.act.kind==='sleep')&&T.mode!=='held'&&T.mode!=='air'){aiTalk(raw);return;}talkLocal(raw,true);}
 function talkLocal(raw,quiet){if(!S||!T)return;const t=normTalk(raw);const has=r=>r.test(t);const p=T;
@@ -2044,6 +2115,7 @@ function talkLocal(raw,quiet){if(!S||!T)return;const t=normTalk(raw);const has=r
  const R=(s)=>{p.queue.push({d:.5,f:()=>sayRaw(p,s)});};
  if(p.act&&p.act.kind==='sleep'){if(has(/\b(wake|get up|morning)\b/)){endAct(p,true);R(pick(['mm. ok. i\'m up','what time is it','five more minutes... fine']));}else R(pick(['zzz','mm...','*snore*']));return;}
  if(p.quietT>0&&Math.random()<.5){R('...');return;}
+ if(memTalk(raw,t,has,R))return;
  // friends: talk to a visiting friend, or about one
  const fr=friendIn(t);
  if(fr){const n=FR[fr].n.toLowerCase();const v=visitors.find(x=>x.friend===fr&&!x.dead&&x.area===view);
@@ -2052,7 +2124,7 @@ function talkLocal(raw,quiet){if(!S||!T)return;const t=normTalk(raw);const has=r
   if(has(/\b(invite|call|text|bring|come over|hang out|play with|see|visit|get)\b/)&&!has(/\b(who|where is)\b/)){
    if(!S.friends[fr].met){R('i don\'t know '+n+' yet. maybe someday');return;}
    if(visitors.some(x=>x.friend===fr)){R(n+' is already here');return;}
-   if(visitors.length){R('one friend at a time. it\'s a small '+devWord());return;}
+   if(visitors.filter(x=>!x.dead).length>=2){R('two friends max. it\'s a small '+devWord());return;}
    if(p.act)endAct(p,true);startAct(p,{kind:'phone',dur:2.5,onEnd:()=>{sayRaw(p,pick(['texted '+n,n+'\'s coming over']));setTimeout(()=>startVisit(fr),rand(3000,6000));}});return;}
   if(has(/\b(where is|where's)\b/)){R(v?n+' is right here':S.friends[fr].met?'probably at '+FR[fr].spot:'no idea. never met them');return;}
   if(has(/\b(who is|who's|tell me about)\b/)){R(S.friends[fr].met?n+' is '+FTRAIT[FR[fr].trait]+'. likes '+FR[fr].likes.join(' and '):'never met '+n);return;}
@@ -2079,10 +2151,6 @@ function talkLocal(raw,quiet){if(!S||!T)return;const t=normTalk(raw);const has=r
    const it=findUse(kinds);if(!it){R(pick(['we don\'t have a '+word,'with what? there\'s no '+word,'get me a '+word+' first']));return;}
    if(p.act)endAct(p,true);R(pick(['ok','sure','alright','why not']));setTimeout(()=>suggest(it),500);return;}}
  const nd=S.needs;const low=Object.keys(nd).sort((a,b)=>nd[a]-nd[b])[0];const lowW={energy:'tired',hunger:'hungry',fun:'bored',social:'lonely',comfort:'uncomfortable'}[low];
- // the player's name
- const nm=raw.match(/\b(?:my name is|my name's|i am|i'm|im|call me)\s+([A-Za-z][A-Za-z'-]{1,15})\b/i);
- if(nm&&has(/\b(my name|call me)\b/)||nm&&t.trim().split(' ').length<=3&&!/^(i'?m|i am) (so |not |really |very )?(sad|tired|bored|hungry|happy|ok|okay|fine|good|back|here|sorry|home|cold|hot)\b/.test(t.trim())){const n=nm[1][0].toUpperCase()+nm[1].slice(1).toLowerCase();S.playerName=n;save();R(pick(['nice to meet you, '+n.toLowerCase(),'hi '+n.toLowerCase()+'. got it','ok '+n.toLowerCase()+'. i\'ll remember']));return;}
- if(has(/\b(what'?s my name|whats my name|what is my name|do you know my name|who am i)\b/)){R(S.playerName?'you\'re '+S.playerName.toLowerCase()+'. obviously':'you never told me. what is it?');return;}
  // small talk
  if(has(/\b(what are you doing|whatcha doing|what you doing|wyd)\b/)){const a=p.act&&p.act.kind;R(a?'just '+({sleep:'sleeping',eat:'eating',guitar:'playing guitar',game:'gaming',watch:'watching tv',read:'reading',computer:'on the computer',paint:'painting',dance:'dancing',sit:'sitting',lounge:'relaxing',listen:'listening to music'}[a]||'doing stuff'):p.mode==='walk'?'walking. obviously':'nothing much. standing here');return;}
  if(has(/\b(what do you want|what should we do|what do you wanna do|you need anything)\b/)){R(nd[low]<45?'honestly? i\'m '+lowW:'maybe something with '+pick(S.char.likes));return;}
@@ -2112,8 +2180,8 @@ function talkLocal(raw,quiet){if(!S||!T)return;const t=normTalk(raw);const has=r
   if(S.char.likes.includes(tag)){found('likes',tag);R(pick(['yes! '+tag+' is the best','love it']));}else if(S.char.dislikes.includes(tag)){found('dislikes',tag);R(pick(['ugh. no','not really. sorry']));}else R(pick(['it\'s ok','sure, sometimes']));return;}
  if(has(/\b(love you|like you|good job|well done|nice job|(you're|youre|you are|ur|so) (so |really )?(cool|awesome|great|cute|funny|nice|the best|amazing|smart))\b/)){addTrust(2);p.boost=(p.boost||0)+3;puff(p.area,p.x,p.y-70*VS,'heart',2);R(pick(['oh. thanks','stop it. no, keep going','you\'re not so bad either']));return;}
  if(has(/\b(stupid|dumb|ugly|hate you|loser|idiot|shut up|annoying)\b/)){addTrust(-2);p.annoyedT=Math.max(p.annoyedT||0,20);R(pick(['wow. ok','rude','i heard that']));return;}
- if(has(/\b(hi|hello|hey|yo|howdy)\b/)){startAnim(p,'wave',1.4);R(pick(['hey','hi!','oh, hi','hello, '+devWord()+' person']));return;}
- if(has(/\b(bye|goodbye|see you|good ?night)\b/)){startAnim(p,'wave',1.4);R(has(/night/)?'night':pick(['bye','see you','later']));return;}
+ if(has(/\b(hi|hello|hey|yo|howdy)\b/)){startAnim(p,'wave',1.4);const pn=S.playerName&&S.playerName.toLowerCase();R(pn?pick(['hey '+pn,'hi '+pn+'!','oh, hi '+pn]):pick(['hey','hi!','oh, hi','hello, '+devWord()+' person. what\'s your name?']));return;}
+ if(has(/\b(bye|goodbye|see you|good ?night)\b/)){startAnim(p,'wave',1.4);const pn=S.playerName?' '+S.playerName.toLowerCase():'';R(has(/night/)?'night'+pn:pick(['bye'+pn,'see you'+pn,'later'+pn]));return;}
  if(has(/\b(thanks|thank you)\b/)){R(pick(['np','sure','anytime']));return;}
  if(has(/^ (yes|yeah|yep|no|nope|ok|okay) $/)){R(pick(['ok','cool','got it']));return;}
  if(has(/\b(lol|lmao|haha+|hehe+|rofl|xd)\b/)){R(pick(['ha','glad you think it\'s funny','lol','heh']));return;}
@@ -2126,7 +2194,7 @@ function talkLocal(raw,quiet){if(!S||!T)return;const t=normTalk(raw);const has=r
 
 
 /* ---------- AI chat (optional): uses the player's own Anthropic API key, kept only on this device ---------- */
-const AIKEY='tenant_ai_key';let aiClient=null,aiBusy=false;const aiHist=[];
+const AIKEY='tenant_ai_key';let aiClient=null,aiBusy=false;let aiHist=[];
 const aiKey=()=>{try{return localStorage.getItem(AIKEY)||'';}catch(_){return '';}};
 async function getAI(){if(aiClient)return aiClient;const {default:Anthropic}=await import('https://esm.sh/@anthropic-ai/sdk@1.18.0');aiClient=new Anthropic({apiKey:aiKey(),dangerouslyAllowBrowser:true});aiClient._A=Anthropic;return aiClient;}
 function askKey(){const c=$('#choice');c.innerHTML='<p>Paste your Anthropic API key</p>';const inp=el('input','pin');inp.type='password';inp.autocomplete='off';inp.placeholder='sk-ant-...';inp.style.letterSpacing='0';inp.style.fontSize='14px';
@@ -2134,23 +2202,24 @@ function askKey(){const c=$('#choice');c.innerHTML='<p>Paste your Anthropic API 
  const go=()=>{const v=inp.value.trim();if(!v)return;try{localStorage.setItem(AIKEY,v);}catch(_){}aiClient=null;c.classList.add('hidden');toast('AI chat is on. Tap the mic and talk.');renderPanel();};
  inp.onkeydown=e=>{if(e.key==='Enter')go();if(e.key==='Escape')c.classList.add('hidden');};
  const bs=el('div','bs');const b1=el('button','btn ghost','Cancel');b1.onclick=()=>c.classList.add('hidden');const b2=el('button','btn','Save');b2.onclick=go;bs.append(b1,b2);c.append(inp,note,bs);c.classList.remove('hidden');setTimeout(()=>inp.focus(),30);}
-const AI_SCHEMA={type:'object',additionalProperties:false,required:['say','action','target','feeling','player_name'],properties:{
+const AI_SCHEMA={type:'object',additionalProperties:false,required:['say','action','target','feeling','player_name','remember'],properties:{
  say:{type:'string',description:'what you say out loud, short, lowercase, like a text message'},
  action:{type:'string',enum:['none','go','use','come','stop','dance','wave']},
  target:{type:'string',description:'for go: a room key; for use: an item id; otherwise empty'},
  feeling:{type:'string',enum:['neutral','happy','sad','annoyed','embarrassed','excited']},
- player_name:{type:'string',description:'the player\'s name if they just told you it, otherwise empty'}}};
+ player_name:{type:'string',description:'the player\'s name if they just told you it, otherwise empty'},
+ remember:{type:'string',description:'a short new fact about the player worth remembering long-term (e.g. "has a dog named max"), otherwise empty'}}};
 function aiSystem(){const ch=S.char,nd=S.needs;const rooms=Object.keys(AREAS).filter(hasArea);
  const items=[];const seen={};for(const it of S.items){if(!hasArea(it.area)||seen[it.id+it.area])continue;seen[it.id+it.area]=1;const d=IT[it.id];if(d.use||it.id==='food')items.push(it.id+' ('+d.n+', in '+it.area+')');}
  const mem=S.memories.slice(0,6).map(m=>'- '+m.text).join('\n');const h=hourNow();
  return 'You are '+ch.name+', a tiny person who lives inside the player\'s '+devWord()+' in a cozy pixel-art life sim called Tenant. You know you live in their device and that the player can pick you up, shake you, and buy you things. You are talking to the player through their microphone.\n'+
  'Personality: '+ch.trait+' ('+(TRAITS[ch.trait]||{}).d+'). You like '+ch.likes.join(', ')+'; you dislike '+ch.dislikes.join(', ')+'.\n'+
  'Speak casually, lowercase, usually one short sentence (under 20 words). Be warm but have your own opinions. Never mention being an AI or a language model; you are '+ch.name+'. Keep it friendly for all ages.\n'+
- 'Right now: '+((Math.floor(h)+11)%12+1)+':'+String(Math.floor(h%1*60)).padStart(2,'0')+(h<12?' am':' pm')+', weather '+(WXN[WX.kind]||'')+' and '+(TEMPN[WX.temp]||'')+'. You are in the '+AREAS[T.area].n.toLowerCase()+'. Mood: '+moodWord()+'. Needs out of 100: energy '+Math.round(nd.energy)+', food '+Math.round(nd.hunger)+', fun '+Math.round(nd.fun)+', social '+Math.round(nd.social)+'. Trust in the player: '+Math.round(S.trust)+' (-100 to 100).'+(T.dizzy>0?' You are dizzy from being shaken.':'')+(S.playerName?' The player\'s name is '+S.playerName+'.':' You don\'t know the player\'s name yet.')+'\n'+
+ 'Right now: '+((Math.floor(h)+11)%12+1)+':'+String(Math.floor(h%1*60)).padStart(2,'0')+(h<12?' am':' pm')+', weather '+(WXN[WX.kind]||'')+' and '+(TEMPN[WX.temp]||'')+'. You are in the '+AREAS[T.area].n.toLowerCase()+'. Mood: '+moodWord()+'. Needs out of 100: energy '+Math.round(nd.energy)+', food '+Math.round(nd.hunger)+', fun '+Math.round(nd.fun)+', social '+Math.round(nd.social)+'. Trust in the player: '+Math.round(S.trust)+' (-100 to 100).'+(T.dizzy>0?' You are dizzy from being shaken.':'')+(S.playerName?' The player\'s name is '+S.playerName+'; use it sometimes.':' You don\'t know the player\'s name yet; you can ask.')+(aiFacts()?' What you remember about the player: '+aiFacts()+'.':'')+(visitors.filter(v=>!v.dead).length?' Friends visiting right now: '+visitors.filter(v=>!v.dead).map(v=>FR[v.friend].n).join(', ')+'.':'')+'\n'+
  'Rooms you can go to (keys): '+rooms.join(', ')+'. Rooms you don\'t have: '+(Object.keys(AREAS).filter(a=>!hasArea(a)).join(', ')||'none')+'.\n'+
  'Things you own and can use (ids): '+(items.join('; ')||'nothing yet')+'.\n'+(mem?'Recent memories:\n'+mem+'\n':'')+
  'Actions: go (target = room key), use (target = item id, e.g. to sleep, eat, play), come (walk toward where the player is looking), stop, dance, wave, or none. Only pick an action when the player asks for it or it clearly fits; you may refuse if you don\'t want to. If asked to go somewhere you don\'t have, say so and use none.';}
-async function aiTalk(raw){if(aiBusy){toast('One sec, they\'re still answering.');return;}aiBusy=true;const p=T;sayRaw(p,'...',30);
+async function aiTalk(raw){if(aiBusy){toast('One sec, they\'re still answering.');return;}aiBusy=true;const p=T;sayRaw(p,'...',30);if(!aiHist.length&&S.chatLog)aiHist=S.chatLog.slice();
  aiHist.push({role:'user',content:raw});while(aiHist.length>12)aiHist.shift();if(aiHist[0].role!=='user')aiHist.shift();
  try{const client=await getAI();const A=client._A;let res;
   const req={model:'claude-opus-5-5',max_tokens:2000,system:aiSystem(),messages:aiHist.slice(),output_config:{effort:'low',format:{type:'json_schema',schema:AI_SCHEMA}}};
@@ -2159,7 +2228,7 @@ async function aiTalk(raw){if(aiBusy){toast('One sec, they\'re still answering.'
   if(res.stop_reason==='refusal'){aiHist.pop();sayRaw(p,pick(['...i\'d rather not talk about that','let\'s talk about something else']));return;}
   const tb=res.content.find(b=>b.type==='text');let out=null;try{out=JSON.parse(tb.text);}catch(_){}
   if(!out){aiHist.pop();sayRaw(p,'huh?');return;}
-  aiHist.push({role:'assistant',content:tb.text});aiDo(out);}
+  aiHist.push({role:'assistant',content:tb.text});S.chatLog=aiHist.slice(-12);aiDo(out);}
  catch(e){aiHist.pop();const A=aiClient&&aiClient._A;p.say=null;
   if(A&&e instanceof A.AuthenticationError)toast('That API key didn\'t work. Check it in Settings.');
   else if(A&&e instanceof A.RateLimitError)toast('Too many messages. Wait a moment.');
@@ -2168,7 +2237,8 @@ async function aiTalk(raw){if(aiBusy){toast('One sec, they\'re still answering.'
   talkLocal(raw,true);}
  finally{aiBusy=false;}}
 function aiDo(o){const p=T;if(S.away)return;const say=String(o.say||'').slice(0,160);sayRaw(p,say||'...');
- if(o.player_name&&/^[a-z][a-z' -]{0,18}$/i.test(o.player_name.trim()))S.playerName=o.player_name.trim();
+ if(o.player_name&&/^[a-z][a-z' -]{0,18}$/i.test(o.player_name.trim())){const n=o.player_name.trim();if(n!==S.playerName){S.playerName=n[0].toUpperCase()+n.slice(1);pmem().facts.name=S.playerName;remember('you','you told me your name is '+S.playerName+'.');}}
+ if(o.remember&&String(o.remember).trim()){const m=pmem();const notes=m.notes||(m.notes=[]);const v=String(o.remember).trim().slice(0,80);if(!notes.includes(v)){notes.unshift(v);if(notes.length>20)notes.length=20;remember('you',v+'.');}}
  const f=o.feeling;if(f==='happy'||f==='excited'){p.boost=(p.boost||0)+2;puff(p.area,p.x,p.y-70*VS,'heart',1);}else if(f==='annoyed')p.annoyedT=Math.max(p.annoyedT||0,15);else if(f==='embarrassed')p.embarrassT=Math.max(p.embarrassT||0,8);
  if(p.mode==='held'||p.mode==='air'||p.mode==='fallen')return;const tg=String(o.target||'');
  switch(o.action){
@@ -2423,7 +2493,7 @@ function startGame(isNew){$('#creator').classList.add('hidden');updateWeather(tr
  const tn=S.tenant||{area:'main',x:520};T=new Person(S.char.look,S.outfit,{area:S.unlocked[tn.area]?tn.area:'main',x:tn.x||520,mood:S.mood||60});
  view=T.area;makePet();
  if(isNew){T.x=FRONTDOOR;T.mode='transit';T.tr={link:{to:'main'},t:.31,done:1,from:'main'};T.alpha=0;T.queue.push({d:1.4,f:()=>{setGoal(T,'main',480,()=>{startAnim(T,'think',2.5);say(T,'movein',null,true);});}});T.queue.push({d:5.5,f:()=>{startAnim(T,'look',3);say(T,'movein2',null,true);}});remember('movein','moved in. it\'s just a mattress and a box right now.');T.think=9;}
- else catchUp();
+ else{catchUp();if(S.playerName&&!S.away)T.queue.push({d:2.5,f:()=>sayRaw(T,pick(['oh, '+S.playerName.toLowerCase()+'. you\'re back','hey '+S.playerName.toLowerCase(),'there you are, '+S.playerName.toLowerCase()]))});}
  resize();updateHUD();setupMotion();}
 let last=performance.now(),acc1=0,acc2=0,acc3=0;
 function loop(ts){const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts;const t=ts/1000;
@@ -2431,7 +2501,7 @@ function loop(ts){const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts;cons
  requestAnimationFrame(loop);}
 function step(dt){updateWeather();if(WX.changed){WX.changed=false;if(!S.away&&Math.random()<.6)T.queue.push({d:2,f:()=>sayRaw(T,{rain:'it\'s raining',snow:'it\'s snowing. huh.',sunny:'sun\'s out',cloudy:'clouding over'}[WX.kind])});}
  needsTick(dt);if(S.away&&NOW()>=S.away.until)returnHome();
- updateTenant(dt);updateVisitors(dt);updatePet(dt);updateItems(dt);updateParts(dt);updateParty(dt);updateOutage(dt);
+ updateTenant(dt);updateVisitors(dt);updateDuos(dt);updatePet(dt);updateItems(dt);updateParts(dt);updateParty(dt);updateOutage(dt);
  if(stray){stray.t+=dt;if(stray.t>100){stray=null;if(!S.away)sayRaw(T,'it left');}}
  longPressCheck();camUpdate(dt);
  acc1+=dt;if(acc1>.5){acc1=0;updateHUD();}acc2+=dt;if(acc2>1){acc2=0;eventTick();if(ui.panel==='status')renderPanel();}acc3+=dt;if(acc3>15){acc3=0;save();}}
