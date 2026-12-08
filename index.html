@@ -104,6 +104,9 @@ img.coin{width:12px;height:12px;vertical-align:-1px;margin-right:4px}
 #ctx button span{color:var(--muted)}
 #choice{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:44;padding:14px;width:min(340px,calc(100% - 30px));text-align:center}
 #choice p{margin:0 0 12px}
+#choice input.pin{width:100%;text-align:center;letter-spacing:.4em;font-size:20px;padding:6px}
+#choice.shk{animation:shk .3s steps(4)}
+@keyframes shk{25%{margin-left:-6px}75%{margin-left:6px}}
 #choice .bs{display:flex;gap:8px;justify-content:center}
 /* creator */
 #creator{position:fixed;inset:0;z-index:60;background:#d9a774;display:flex;overflow:hidden}
@@ -930,7 +933,8 @@ function remember(kind,text,data){S.memories.unshift({t:NOW(),kind,text,data:dat
 function hasMem(kind,withinMs){return S.memories.some(m=>m.kind===kind&&(!withinMs||NOW()-m.t<withinMs));}
 
 /* ================= time / weather / device ================= */
-function hourNow(){if(WXQ.has('hour'))return +WXQ.get('hour');const d=new Date();return d.getHours()+d.getMinutes()/60;}
+const CHEAT={hour:null,wx:null};
+function hourNow(){if(CHEAT.hour!=null)return CHEAT.hour;if(WXQ.has('hour'))return +WXQ.get('hour');const d=new Date();return d.getHours()+d.getMinutes()/60;}
 function daylight(){const h=hourNow();if(h<5.5||h>=21)return 0;if(h<7.5)return(h-5.5)/2;if(h>19)return 1-(h-19)/2;return 1;}
 function isDark(){return daylight()<.4;}
 function isNight(){const h=hourNow();return h>=22.5||h<6.5;}
@@ -943,7 +947,7 @@ function updateWeather(force){const d=new Date();const block=Math.floor(d.getTim
  if(season==='winter')kind=r<.32?'snow':r<.58?'cloudy':r<.72?'rain':'sunny';else if(season==='summer')kind=r<.6?'sunny':r<.82?'cloudy':'rain';else kind=r<.4?'sunny':r<.7?'cloudy':'rain';
  const tr=R();let temp;if(season==='winter')temp=(kind==='snow'||tr<.5)?'freezing':'cold';else if(season==='summer')temp=kind==='rain'?'mild':tr<.7?'hot':'mild';else temp=tr<.35?'cold':tr<.85?'mild':'hot';
  if(kind==='snow')temp='freezing';if(isNight()&&temp==='hot')temp='mild';
- if(WXQ.get('wx'))kind=WXQ.get('wx');if(WXQ.get('temp'))temp=WXQ.get('temp');
+ if(WXQ.get('wx'))kind=WXQ.get('wx');if(WXQ.get('temp'))temp=WXQ.get('temp');if(CHEAT.wx){kind=CHEAT.wx;temp=kind==='snow'?'freezing':kind==='sunny'?'hot':'mild';}
  WX.kind=kind;WX.temp=temp;WX.changed=prev!==kind;}
 const WXN={sunny:'Clear',cloudy:'Cloudy',rain:'Rain',snow:'Snow'};
 const TEMPN={hot:'Hot',mild:'Mild',cold:'Cold',freezing:'Freezing'};
@@ -1900,7 +1904,7 @@ function buildNav(){const n=$('#navs');n.innerHTML='';if(!S||!T)return;const top
   const mid=(top+bot)/2;if(l.dir==='left'){b.style.left='10px';b.style.top=(mid-20)+'px';}else if(l.dir==='right'){b.style.right='10px';b.style.top=(mid-20)+'px';}else if(l.dir==='up'){b.style.left='50%';b.style.transform='translateX(-50%)';b.style.top=Math.max(54,top+8)+'px';}else{b.style.left='50%';b.style.transform='translateX(-50%)';b.style.top=Math.min(SH-barH()-trayH()-52,bot-50)+'px';}
   b.onclick=()=>switchView(l.to);n.appendChild(b);}}
 function switchView(a,auto){if(!hasArea(a))return;if(a!==view){view=a;cam.x=T&&T.area===a?T.x-cam.vw/2:(W-cam.vw)/2;layoutCam();}if(!auto)viewLock=20;buildNav();if(ui.build)renderTray();}
-function updateHUD(){if(!S)return;$('#coinTxt').textContent=S.coins;const d=new Date();if(WXQ.has('hour')){const h=hourNow();d.setHours(Math.floor(h),Math.round(h%1*60));}$('#wxTxt').textContent=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' · '+WXN[WX.kind]+', '+TEMPN[WX.temp].toLowerCase();
+function updateHUD(){if(!S)return;$('#coinTxt').textContent=S.coins;const d=new Date();if(WXQ.has('hour')||CHEAT.hour!=null){const h=hourNow();d.setHours(Math.floor(h),Math.round(h%1*60));}$('#wxTxt').textContent=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' · '+WXN[WX.kind]+', '+TEMPN[WX.temp].toLowerCase();
  const h=$('#hint');const nm=S.char.name;if(S.away){h.textContent=nm+' is out';h.classList.remove('hidden');h.onclick=()=>switchView('main');}
  else if(T.area!==view){h.textContent=nm+' is in the '+AREAS[T.area].n.toLowerCase()+' →';h.classList.remove('hidden');h.onclick=()=>{viewLock=0;switchView(T.area,true);};}else h.classList.add('hidden');}
 
@@ -1962,8 +1966,32 @@ const PANELS={
    const r1=el('div','row');r1.innerHTML='<div class="grow"><div class="t1">Tilt & shake</div><div class="t2">'+(isCoarse()?'Tilt your device to slide them around. Shake it to bounce them.':'Needs a phone or tablet. Drag controls work everywhere.')+'</div></div>';const b1=el('button','btn ghost',DEV.motion?'On':'Enable');b1.disabled=!isCoarse()||DEV.motion;b1.onclick=()=>{requestMotion();setTimeout(renderPanel,600);};r1.appendChild(b1);b.appendChild(r1);
    const r3=el('div','row');r3.innerHTML='<div class="grow"><div class="t1">Controls</div><div class="t2">Hold to pick up, drag to move, flick to throw. Tap an item to suggest it. Right-click or long-press items for more. Keys: S C B F J, G games, N status, arrows switch rooms, Esc closes.</div></div>';b.appendChild(r3);
    const r2=el('div','row');r2.innerHTML='<div class="grow"><div class="t1">Start over</div><div class="t2">Deletes '+esc(S.char.name)+' and everything saved on this device.</div></div>';const b2=el('button','btn ghost','Reset');b2.onclick=()=>choice('Delete '+esc(S.char.name)+' and start over? This can\'t be undone.',[['Cancel',null],['Delete',()=>{localStorage.removeItem(SAVEKEY);S=null;location.reload();}]]);r2.appendChild(b2);b.appendChild(r2);
+   const rc=el('div','row');rc.innerHTML='<div class="grow"><div class="t1">Cheat codes</div><div class="t2">Locked. Needs the PIN.</div></div>';const bc=el('button','btn ghost',cheatOK?'Open':'Enter PIN');bc.onclick=()=>cheatOK?openPanel('cheats'):askPin();rc.appendChild(bc);b.appendChild(rc);
    if(WXQ.has('debug')){const r=el('div','row');const g=el('div','grow','<div class="t1">Debug events</div>');r.appendChild(g);[['Outage',startOutage],['Delivery',()=>dropPresent(T.area,{type:'cloth',id:'beanie'},'Dev')],['Stray',startStray],['Visit',()=>startVisit(pick(Object.keys(S.friends).filter(f=>S.friends[f].met)))],['Party',()=>startParty(true)],['Outing',()=>goOut('outing','dev')],['Return',()=>{if(S.away)S.away.until=0;}],['Bad day',()=>{S.flags.badDay=todayStr();S.flags.cheer=0;}],['+500',()=>addCoins(500)]].forEach(([n,f])=>{const x=el('button','btn ghost',n);x.style.margin='2px';x.onclick=()=>{f();closePanel();};g.appendChild(x);});b.appendChild(r);}}},
 };
+/* ---------- cheat codes (PIN locked; only a hash of the PIN is stored) ---------- */
+let cheatOK=false;
+function pinHash(p){let x=0x811c9dc5;for(const ch of 'tnt~'+p+'~px'){x^=ch.charCodeAt(0);x=Math.imul(x,0x01000193)>>>0;}return x;}
+function askPin(){const c=$('#choice');c.innerHTML='<p>Enter PIN</p>';const inp=el('input','pin');inp.type='password';inp.inputMode='numeric';inp.maxLength=8;inp.autocomplete='off';
+ const msg=el('div','t2','');msg.style.minHeight='14px';msg.style.margin='6px 0';
+ const go=()=>{if(pinHash(inp.value.trim())===4000900185){cheatOK=true;c.classList.add('hidden');openPanel('cheats');}else{msg.textContent='Wrong PIN';inp.value='';inp.focus();c.classList.remove('shk');void c.offsetWidth;c.classList.add('shk');}};
+ inp.onkeydown=e=>{if(e.key==='Enter')go();if(e.key==='Escape')c.classList.add('hidden');};
+ const bs=el('div','bs');const b1=el('button','btn ghost','Cancel');b1.onclick=()=>c.classList.add('hidden');const b2=el('button','btn','Unlock');b2.onclick=go;bs.append(b1,b2);
+ c.append(inp,msg,bs);c.classList.remove('hidden');setTimeout(()=>inp.focus(),30);}
+function cheatRow(b,title,btns){const r=el('div','row');const g=el('div','grow','<div class="t1">'+title+'</div>');const w=el('div','');w.style.marginTop='4px';
+ for(const[n,f]of btns){const x=el('button','btn ghost',n);x.style.margin='2px';x.onclick=()=>{f();save();updateHUD();renderPanel();toast('Cheat: '+n);};w.appendChild(x);}g.appendChild(w);r.appendChild(g);b.appendChild(r);}
+PANELS.cheats={title:()=>'Cheats <span class="sub">'+coinHTML(S.coins)+'</span>',body(b){
+ if(!cheatOK){closePanel();return;}
+ cheatRow(b,'Money',[['+100',()=>addCoins(100)],['+1,000',()=>addCoins(1000)],['+10,000',()=>addCoins(10000)],['Max',()=>addCoins(999999-S.coins)]]);
+ cheatRow(b,'Needs & mood',[['Fill needs',()=>{for(const k in S.needs)S.needs[k]=100;}],['Happy',()=>{for(const k in S.needs)S.needs[k]=100;T.boost=(T.boost||0)+30;T.dizzy=0;T.dizzyLv=0;T.sick=0;T.annoyedT=0;T.embarrassT=0;T.quietT=0;S.flags.badDay=null;}],['Cure dizzy/sick',()=>{T.dizzy=0;T.dizzyLv=0;T.sick=0;}],['Max trust',()=>{S.trust=100;S.rough=0;}]]);
+ cheatRow(b,'Unlock',[['All rooms',()=>{for(const k in AREAS)S.unlocked[k]=true;buildBar&&buildBar();}],['All clothes',()=>{for(const c of CL)if(!S.closet.includes(c.id))S.closet.push(c.id);}],['All furniture',()=>{for(const id in IT)if(IT[id].cat&&IT[id].p!=null)S.inv[id]=(S.inv[id]||0)+1;}],['All walls/floors',()=>{S.ownWalls=Object.keys(WALLS);S.ownFloors=Object.keys(FLOORS);}]]);
+ cheatRow(b,'Skills & friends',[['Max skills',()=>{for(const k in SKILLN)S.skills[k]=2500;}],['Meet everyone',()=>{for(const f in S.friends){S.friends[f].met=true;S.friends[f].f=100;}}]]);
+ cheatRow(b,'Time',[['Morning',()=>{CHEAT.hour=8;}],['Noon',()=>{CHEAT.hour=12;}],['Sunset',()=>{CHEAT.hour=19.5;}],['Night',()=>{CHEAT.hour=23;}],['Real time',()=>{CHEAT.hour=null;}]]);
+ cheatRow(b,'Weather',[['Sunny',()=>{CHEAT.wx='sunny';updateWeather(true);}],['Cloudy',()=>{CHEAT.wx='cloudy';updateWeather(true);}],['Rain',()=>{CHEAT.wx='rain';updateWeather(true);}],['Snow',()=>{CHEAT.wx='snow';updateWeather(true);}],['Real',()=>{CHEAT.wx=null;updateWeather(true);}]]);
+ const met=()=>Object.keys(S.friends).filter(f=>S.friends[f].met);
+ cheatRow(b,'Events',[['Party',()=>{closePanel();startParty(true);}],['Visitor',()=>{const m=met();if(m.length){closePanel();startVisit(pick(m));}}],['Delivery',()=>{const c=pick(CL);dropPresent(T.area,{type:'cloth',id:c.id},'Mystery');}],['Stray cat',()=>{closePanel();startStray();}],['Power cut',()=>{closePanel();startOutage();}],['Come home',()=>{if(S.away)S.away.until=0;}]]);
+ b.appendChild(el('div','note','Cheats only last on this device. Time and weather go back to real when you reload.'));}};
+
 function moodWord(){const m=T.mood;return S.away?'out':m>80?'happy':m>62?'good':m>45?'okay':m>28?'low':'miserable';}
 function playerDressed(){S.flags.playerDressed=true;setTimeout(()=>{if(S)S.flags.playerDressed=false;},5*6e4);}
 function playerWear(d,col){wear(d,col,'player');playerDressed();if(S.outfit.set)S.dayOutfit=S.dayOutfit||null;const p=T;if(S.away)return renderPanel();
