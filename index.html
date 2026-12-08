@@ -32,7 +32,9 @@ canvas.px,img.pi,img.coin{image-rendering:pixelated;image-rendering:crisp-edges}
 /* hud */
 #hud{position:fixed;top:0;left:0;right:0;padding:calc(6px + env(safe-area-inset-top,0px)) 8px 0;display:flex;justify-content:space-between;pointer-events:none;z-index:25}
 #hud>*{pointer-events:auto}
-.hr{display:flex;gap:6px}
+.hr{display:flex;gap:6px;min-width:0}
+#wxBtn{min-width:0;flex-shrink:1}
+#wxTxt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip{display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:var(--u) solid var(--sh);background:var(--panel);box-shadow:var(--u) var(--u) 0 var(--sh);color:var(--ink);cursor:pointer}
 .chip:hover{background:var(--hov)}
 .chip.icon{width:32px;padding:0;justify-content:center}
@@ -1910,7 +1912,7 @@ function buildNav(){const n=$('#navs');n.innerHTML='';if(!S||!T)return;const top
   const mid=(top+bot)/2;if(l.dir==='left'){b.style.left='10px';b.style.top=(mid-20)+'px';}else if(l.dir==='right'){b.style.right='10px';b.style.top=(mid-20)+'px';}else if(l.dir==='up'){b.style.left='50%';b.style.transform='translateX(-50%)';b.style.top=Math.max(54,top+8)+'px';}else{b.style.left='50%';b.style.transform='translateX(-50%)';b.style.top=Math.min(SH-barH()-trayH()-52,bot-50)+'px';}
   b.onclick=()=>switchView(l.to);n.appendChild(b);}}
 function switchView(a,auto){if(!hasArea(a))return;if(a!==view){view=a;cam.x=T&&T.area===a?T.x-cam.vw/2:(W-cam.vw)/2;layoutCam();}if(!auto)viewLock=20;buildNav();if(ui.build)renderTray();}
-function updateHUD(){if(!S)return;$('#coinTxt').textContent=S.coins;const d=new Date();if(WXQ.has('hour')||CHEAT.hour!=null){const h=hourNow();d.setHours(Math.floor(h),Math.round(h%1*60));}$('#wxTxt').textContent=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' · '+WXN[WX.kind]+', '+TEMPN[WX.temp].toLowerCase();
+function updateHUD(){if(!S)return;$('#coinTxt').textContent=S.coins;const d=new Date();if(WXQ.has('hour')||CHEAT.hour!=null){const h=hourNow();d.setHours(Math.floor(h),Math.round(h%1*60));}$('#wxTxt').textContent=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' · '+WXN[WX.kind]+(innerWidth<520?'':', '+TEMPN[WX.temp].toLowerCase());
  const h=$('#hint');const nm=S.char.name;if(S.away){h.textContent=nm+' is out';h.classList.remove('hidden');h.onclick=()=>switchView('main');}
  else if(T.area!==view){h.textContent=nm+' is in the '+AREAS[T.area].n.toLowerCase()+' →';h.classList.remove('hidden');h.onclick=()=>{viewLock=0;switchView(T.area,true);};}else h.classList.add('hidden');}
 
