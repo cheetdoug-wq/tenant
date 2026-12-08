@@ -1972,6 +1972,7 @@ const PANELS={
    const r1=el('div','row');r1.innerHTML='<div class="grow"><div class="t1">Tilt & shake</div><div class="t2">'+(isCoarse()?'Tilt your device to slide them around. Shake it to bounce them.':'Needs a phone or tablet. Drag controls work everywhere.')+'</div></div>';const b1=el('button','btn ghost',DEV.motion?'On':'Enable');b1.disabled=!isCoarse()||DEV.motion;b1.onclick=()=>{requestMotion();setTimeout(renderPanel,600);};r1.appendChild(b1);b.appendChild(r1);
    const r3=el('div','row');r3.innerHTML='<div class="grow"><div class="t1">Controls</div><div class="t2">Hold to pick up, drag to move, flick to throw. Tap an item to suggest it. Right-click or long-press items for more. Keys: S C B F J, V talk, G games, N status, arrows switch rooms, Esc closes.</div></div>';b.appendChild(r3);
    const r2=el('div','row');r2.innerHTML='<div class="grow"><div class="t1">Start over</div><div class="t2">Deletes '+esc(S.char.name)+' and everything saved on this device.</div></div>';const b2=el('button','btn ghost','Reset');b2.onclick=()=>choice('Delete '+esc(S.char.name)+' and start over? This can\'t be undone.',[['Cancel',null],['Delete',()=>{localStorage.removeItem(SAVEKEY);S=null;location.reload();}]]);r2.appendChild(b2);b.appendChild(r2);
+   const ra=el('div','row');ra.innerHTML='<div class="grow"><div class="t1">AI chat</div><div class="t2">'+(aiKey()?'On. '+esc(S.char.name)+' answers anything you say (mic or V). Uses your API key.':'Add your Anthropic API key so '+esc(S.char.name)+' can hold real conversations. Without it, they know simple phrases.')+'</div></div>';const ba=el('button','btn ghost',aiKey()?'Remove key':'Add key');ba.onclick=()=>{if(aiKey()){try{localStorage.removeItem(AIKEY);}catch(_){}aiClient=null;toast('API key removed from this device.');renderPanel();}else askKey();};ra.appendChild(ba);b.appendChild(ra);
    const rc=el('div','row');rc.innerHTML='<div class="grow"><div class="t1">Cheat codes</div><div class="t2">Locked. Needs the PIN.</div></div>';const bc=el('button','btn ghost',cheatOK?'Open':'Enter PIN');bc.onclick=()=>cheatOK?openPanel('cheats'):askPin();rc.appendChild(bc);b.appendChild(rc);
    if(WXQ.has('debug')){const r=el('div','row');const g=el('div','grow','<div class="t1">Debug events</div>');r.appendChild(g);[['Outage',startOutage],['Delivery',()=>dropPresent(T.area,{type:'cloth',id:'beanie'},'Dev')],['Stray',startStray],['Visit',()=>startVisit(pick(Object.keys(S.friends).filter(f=>S.friends[f].met)))],['Party',()=>startParty(true)],['Outing',()=>goOut('outing','dev')],['Return',()=>{if(S.away)S.away.until=0;}],['Bad day',()=>{S.flags.badDay=todayStr();S.flags.cheer=0;}],['+500',()=>addCoins(500)]].forEach(([n,f])=>{const x=el('button','btn ghost',n);x.style.margin='2px';x.onclick=()=>{f();closePanel();};g.appendChild(x);});b.appendChild(r);}}},
 };
@@ -1995,9 +1996,9 @@ const TALKDO=[[/\b(sleep|nap|bed ?time|go to bed|lie down)\b/,['sleep'],'bed'],[
  [/\b(computer|laptop|pc)\b/,['computer'],'computer'],[/\b(paint|draw|art)\b/,['paint'],'easel'],[/\b(sit|sit down|relax|chill)\b/,['sit','lounge'],'seat'],[/\b(music|listen|song)\b/,['listen'],'speaker'],
  [/\b(work ?out|exercise|punch|gym|box)\b/,['punch'],'punching bag'],[/\b(basketball|hoop|shoot)\b/,['hoop','ball'],'hoop'],[/\b(ball)\b/,['ball','hoop'],'ball'],[/\b(stars|stargaze|telescope)\b/,['stargaze'],'telescope'],[/\b(plants?|water|garden)\b/,['tend'],'plant']];
 function findUse(kinds){let best=null,bs=-1;for(const it of S.items){if(!hasArea(it.area)||it._held||it._air)continue;const d=IT[it.id];const k=it.id==='food'?'food':d.use&&d.use.a;const i=kinds.indexOf(k);if(i<0)continue;const sc=(kinds.length-i)*10+(it.area===T.area?5:0);if(sc>bs){bs=sc;best=it;}}return best;}
-function talk(raw){if(!S||!T)return;const t=' '+raw.toLowerCase().replace(/[^a-z0-9' ]/g,' ').replace(/\s+/g,' ').trim()+' ';const has=r=>r.test(t);const p=T;
- toast('You: "'+raw.slice(0,60)+'"');
- if(S.away){toast(S.char.name+' is out right now.');return;}
+function talk(raw){if(!S||!T)return;toast('You: "'+raw.slice(0,60)+'"');if(S.away){toast(S.char.name+' is out right now.');return;}
+ if(aiKey()&&!(T.act&&T.act.kind==='sleep')&&T.mode!=='held'&&T.mode!=='air'){aiTalk(raw);return;}talkLocal(raw,true);}
+function talkLocal(raw,quiet){if(!S||!T)return;const t=' '+raw.toLowerCase().replace(/[^a-z0-9' ]/g,' ').replace(/\s+/g,' ').trim()+' ';const has=r=>r.test(t);const p=T;
  if(p.mode==='held'||p.mode==='air'||p.mode==='fallen'){sayRaw(p,pick(['put me down first','can we talk on the ground','not now']));return;}
  const R=(s)=>{p.queue.push({d:.5,f:()=>sayRaw(p,s)});};
  if(p.act&&p.act.kind==='sleep'){if(has(/\b(wake|get up|morning)\b/)){endAct(p,true);R(pick(['mm. ok. i\'m up','what time is it','five more minutes... fine']));}else R(pick(['zzz','mm...','*snore*']));return;}
@@ -2018,8 +2019,22 @@ function talk(raw){if(!S||!T)return;const t=' '+raw.toLowerCase().replace(/[^a-z
  for(const[re,kinds,word]of TALKDO){if(has(re)&&!has(/\b(do you like|you like)\b/)){if(kinds[0]==='sleep'&&S.needs.energy>85){R(pick(['i\'m not tired','it\'s too early for that','no. not sleepy']));return;}
    const it=findUse(kinds);if(!it){R(pick(['we don\'t have a '+word,'with what? there\'s no '+word,'get me a '+word+' first']));return;}
    if(p.act)endAct(p,true);R(pick(['ok','sure','alright','why not']));setTimeout(()=>suggest(it),500);return;}}
- // questions
  const nd=S.needs;const low=Object.keys(nd).sort((a,b)=>nd[a]-nd[b])[0];const lowW={energy:'tired',hunger:'hungry',fun:'bored',social:'lonely',comfort:'uncomfortable'}[low];
+ // the player's name
+ const nm=raw.match(/\b(?:my name is|my name's|i am|i'm|im|call me)\s+([A-Za-z][A-Za-z'-]{1,15})\b/i);
+ if(nm&&has(/\b(my name|call me)\b/)||nm&&t.trim().split(' ').length<=3&&!/^(i'?m|i am) (so |not |really |very )?(sad|tired|bored|hungry|happy|ok|okay|fine|good|back|here|sorry|home|cold|hot)\b/.test(t.trim())){const n=nm[1][0].toUpperCase()+nm[1].slice(1).toLowerCase();S.playerName=n;save();R(pick(['nice to meet you, '+n.toLowerCase(),'hi '+n.toLowerCase()+'. got it','ok '+n.toLowerCase()+'. i\'ll remember']));return;}
+ if(has(/\b(what'?s my name|whats my name|what is my name|do you know my name|who am i)\b/)){R(S.playerName?'you\'re '+S.playerName.toLowerCase()+'. obviously':'you never told me. what is it?');return;}
+ // small talk
+ if(has(/\b(what are you doing|whatcha doing|what you doing|wyd)\b/)){const a=p.act&&p.act.kind;R(a?'just '+({sleep:'sleeping',eat:'eating',guitar:'playing guitar',game:'gaming',watch:'watching tv',read:'reading',computer:'on the computer',paint:'painting',dance:'dancing',sit:'sitting',lounge:'relaxing',listen:'listening to music'}[a]||'doing stuff'):p.mode==='walk'?'walking. obviously':'nothing much. standing here');return;}
+ if(has(/\b(what do you want|what should we do|what do you wanna do|you need anything)\b/)){R(nd[low]<45?'honestly? i\'m '+lowW:'maybe something with '+pick(S.char.likes));return;}
+ if(has(/\b(are you real|are you alive|are you an ai|are you a robot)\b/)){R(pick(['real enough to get dizzy','i live in your '+devWord()+'. you tell me','i think so']));return;}
+ if(has(/\bi'?m (so |really |very )?(sad|upset|lonely|down)\b|\bim (so |really )?(sad|upset|lonely|down)\b/)){R(pick(['oh no. want to hang out?','i\'m here. sort of. in your '+devWord(),'that sucks. i\'m sorry']));return;}
+ if(has(/\bi'?m (so |really |very )?(happy|good|great|fine|ok|okay)\b|\bim (happy|good|great|fine)\b/)){R(pick(['nice','good. me too, mostly','love that']));return;}
+ if(has(/\b(i'?m bored|im bored)\b/)){R('same. buy me something fun');return;}
+ if(has(/\b(sorry)\b/)){addTrust(1);R(pick(['it\'s ok','fine. apology accepted','...ok']));return;}
+ if(has(/\b(how old are you)\b/)){R('younger than your '+devWord()+'. probably');return;}
+ if(has(/\b(what do you like|what are your hobbies|what do you do for fun)\b/)){const l=S.char.likes[0];found('likes',l);R('i like '+S.char.likes.slice(0,2).join(' and '));return;}
+ // questions
  if(has(/\b(your name|who are you|what are you)\b/)){R(has(/name/)?'it\'s '+S.char.name.toLowerCase()+'. you picked it':'i live in your '+devWord()+'. hi');return;}
  if(has(/\b(how are you|how you doing|how do you feel|are you ok|you okay|you good|whats up|what's up|sup)\b/)){const m=moodWord();R(nd[low]<35?'kind of '+lowW+', honestly':m==='happy'?pick(['really good actually','great. you?']):m==='good'?'pretty good':m==='okay'?'i\'m ok':'not great');return;}
  if(has(/\b(hungry)\b/)){R(nd.hunger<40?'yes. very':'nah, i\'m good');return;}
@@ -2043,6 +2058,62 @@ function talk(raw){if(!S||!T)return;const t=' '+raw.toLowerCase().replace(/[^a-z
  if(has(/\b(thanks|thank you)\b/)){R(pick(['np','sure','anytime']));return;}
  if(has(/^ (yes|yeah|yep|no|nope|ok|okay) $/)){R(pick(['ok','cool','got it']));return;}
  R(pick(['huh?','what?','say that again?','i didn\'t get that','"'+raw.toLowerCase().slice(0,24)+'"?']));}
+
+
+/* ---------- AI chat (optional): uses the player's own Anthropic API key, kept only on this device ---------- */
+const AIKEY='tenant_ai_key';let aiClient=null,aiBusy=false;const aiHist=[];
+const aiKey=()=>{try{return localStorage.getItem(AIKEY)||'';}catch(_){return '';}};
+async function getAI(){if(aiClient)return aiClient;const {default:Anthropic}=await import('https://esm.sh/@anthropic-ai/sdk@1.18.0');aiClient=new Anthropic({apiKey:aiKey(),dangerouslyAllowBrowser:true});aiClient._A=Anthropic;return aiClient;}
+function askKey(){const c=$('#choice');c.innerHTML='<p>Paste your Anthropic API key</p>';const inp=el('input','pin');inp.type='password';inp.autocomplete='off';inp.placeholder='sk-ant-...';inp.style.letterSpacing='0';inp.style.fontSize='14px';
+ const note=el('div','t2','Get one at platform.claude.com. It stays on this device only and each message costs a tiny bit.');note.style.margin='8px 0';
+ const go=()=>{const v=inp.value.trim();if(!v)return;try{localStorage.setItem(AIKEY,v);}catch(_){}aiClient=null;c.classList.add('hidden');toast('AI chat is on. Tap the mic and talk.');renderPanel();};
+ inp.onkeydown=e=>{if(e.key==='Enter')go();if(e.key==='Escape')c.classList.add('hidden');};
+ const bs=el('div','bs');const b1=el('button','btn ghost','Cancel');b1.onclick=()=>c.classList.add('hidden');const b2=el('button','btn','Save');b2.onclick=go;bs.append(b1,b2);c.append(inp,note,bs);c.classList.remove('hidden');setTimeout(()=>inp.focus(),30);}
+const AI_SCHEMA={type:'object',additionalProperties:false,required:['say','action','target','feeling','player_name'],properties:{
+ say:{type:'string',description:'what you say out loud, short, lowercase, like a text message'},
+ action:{type:'string',enum:['none','go','use','come','stop','dance','wave']},
+ target:{type:'string',description:'for go: a room key; for use: an item id; otherwise empty'},
+ feeling:{type:'string',enum:['neutral','happy','sad','annoyed','embarrassed','excited']},
+ player_name:{type:'string',description:'the player\'s name if they just told you it, otherwise empty'}}};
+function aiSystem(){const ch=S.char,nd=S.needs;const rooms=Object.keys(AREAS).filter(hasArea);
+ const items=[];const seen={};for(const it of S.items){if(!hasArea(it.area)||seen[it.id+it.area])continue;seen[it.id+it.area]=1;const d=IT[it.id];if(d.use||it.id==='food')items.push(it.id+' ('+d.n+', in '+it.area+')');}
+ const mem=S.memories.slice(0,6).map(m=>'- '+m.text).join('\n');const h=hourNow();
+ return 'You are '+ch.name+', a tiny person who lives inside the player\'s '+devWord()+' in a cozy pixel-art life sim called Tenant. You know you live in their device and that the player can pick you up, shake you, and buy you things. You are talking to the player through their microphone.\n'+
+ 'Personality: '+ch.trait+' ('+(TRAITS[ch.trait]||{}).d+'). You like '+ch.likes.join(', ')+'; you dislike '+ch.dislikes.join(', ')+'.\n'+
+ 'Speak casually, lowercase, usually one short sentence (under 20 words). Be warm but have your own opinions. Never mention being an AI or a language model; you are '+ch.name+'. Keep it friendly for all ages.\n'+
+ 'Right now: '+((Math.floor(h)+11)%12+1)+':'+String(Math.floor(h%1*60)).padStart(2,'0')+(h<12?' am':' pm')+', weather '+(WXN[WX.kind]||'')+' and '+(TEMPN[WX.temp]||'')+'. You are in the '+AREAS[T.area].n.toLowerCase()+'. Mood: '+moodWord()+'. Needs out of 100: energy '+Math.round(nd.energy)+', food '+Math.round(nd.hunger)+', fun '+Math.round(nd.fun)+', social '+Math.round(nd.social)+'. Trust in the player: '+Math.round(S.trust)+' (-100 to 100).'+(T.dizzy>0?' You are dizzy from being shaken.':'')+(S.playerName?' The player\'s name is '+S.playerName+'.':' You don\'t know the player\'s name yet.')+'\n'+
+ 'Rooms you can go to (keys): '+rooms.join(', ')+'. Rooms you don\'t have: '+(Object.keys(AREAS).filter(a=>!hasArea(a)).join(', ')||'none')+'.\n'+
+ 'Things you own and can use (ids): '+(items.join('; ')||'nothing yet')+'.\n'+(mem?'Recent memories:\n'+mem+'\n':'')+
+ 'Actions: go (target = room key), use (target = item id, e.g. to sleep, eat, play), come (walk toward where the player is looking), stop, dance, wave, or none. Only pick an action when the player asks for it or it clearly fits; you may refuse if you don\'t want to. If asked to go somewhere you don\'t have, say so and use none.';}
+async function aiTalk(raw){if(aiBusy){toast('One sec, they\'re still answering.');return;}aiBusy=true;const p=T;sayRaw(p,'...',30);
+ aiHist.push({role:'user',content:raw});while(aiHist.length>12)aiHist.shift();if(aiHist[0].role!=='user')aiHist.shift();
+ try{const client=await getAI();const A=client._A;let res;
+  const req={model:'claude-opus-5-5',max_tokens:2000,system:aiSystem(),messages:aiHist.slice(),output_config:{effort:'low',format:{type:'json_schema',schema:AI_SCHEMA}}};
+  try{res=await client.beta.messages.create(Object.assign({betas:['server-side-fallback-2026-07-01'],fallbacks:'default'},req));}
+  catch(e){if(e instanceof A.BadRequestError)res=await client.messages.create(req);else throw e;}
+  if(res.stop_reason==='refusal'){aiHist.pop();sayRaw(p,pick(['...i\'d rather not talk about that','let\'s talk about something else']));return;}
+  const tb=res.content.find(b=>b.type==='text');let out=null;try{out=JSON.parse(tb.text);}catch(_){}
+  if(!out){aiHist.pop();sayRaw(p,'huh?');return;}
+  aiHist.push({role:'assistant',content:tb.text});aiDo(out);}
+ catch(e){aiHist.pop();const A=aiClient&&aiClient._A;p.say=null;
+  if(A&&e instanceof A.AuthenticationError)toast('That API key didn\'t work. Check it in Settings.');
+  else if(A&&e instanceof A.RateLimitError)toast('Too many messages. Wait a moment.');
+  else if(A&&e instanceof A.APIStatusError)toast('AI error ('+e.status+'). Using simple replies.');
+  else toast('Can\'t reach the AI right now. Using simple replies.');
+  talkLocal(raw,true);}
+ finally{aiBusy=false;}}
+function aiDo(o){const p=T;if(S.away)return;const say=String(o.say||'').slice(0,160);sayRaw(p,say||'...');
+ if(o.player_name&&/^[a-z][a-z' -]{0,18}$/i.test(o.player_name.trim()))S.playerName=o.player_name.trim();
+ const f=o.feeling;if(f==='happy'||f==='excited'){p.boost=(p.boost||0)+2;puff(p.area,p.x,p.y-70*VS,'heart',1);}else if(f==='annoyed')p.annoyedT=Math.max(p.annoyedT||0,15);else if(f==='embarrassed')p.embarrassT=Math.max(p.embarrassT||0,8);
+ if(p.mode==='held'||p.mode==='air'||p.mode==='fallen')return;const tg=String(o.target||'');
+ switch(o.action){
+  case 'go':if(AREAS[tg]&&hasArea(tg)&&p.area!==tg){if(p.act)endAct(p,true);const b=bounds(tg);setGoal(p,tg,(b.l+b.r)/2+rand(-120,120));}break;
+  case 'use':{const it=S.items.filter(i=>i.id===tg&&hasArea(i.area)).sort((a,b)=>(b.area===p.area)-(a.area===p.area))[0];if(it){if(p.act)endAct(p,true);setTimeout(()=>suggest(it),400);}break;}
+  case 'come':{if(p.act)endAct(p,true);const a=hasArea(view)?view:p.area;setGoal(p,a,cam.x+cam.vw/2);break;}
+  case 'stop':if(p.act)endAct(p,true);p.goal=null;if(p.mode==='walk')p.mode='idle';break;
+  case 'dance':if(p.act)endAct(p,true);startAct(p,{kind:'dance',dur:6});break;
+  case 'wave':startAnim(p,'wave',1.5);break;}
+ save();}
 
 /* ---------- cheat codes (PIN locked; only a hash of the PIN is stored) ---------- */
 let cheatOK=false;
